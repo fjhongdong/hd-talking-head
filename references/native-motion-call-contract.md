@@ -4,7 +4,7 @@
 
 用户确认完整清单与费用后，将真实原稿、语义、素材、词锚、时窗、输出规格和安全区交给选中的完整原生 Skill；原生 Skill 自主设计并执行其完整流程及技术 QA。父级交接本句的可见主体、关键动作与结果。原生可省的文案槽保持可省，不为满足适配器而填入制作编号或示例内容。不改第三方源码，不用自写动画冒充原生输出。各来源的实际入口及参数以其对应接入文档为准。
 
-`prepare_template_inputs` 和 `execute_native_skill` 从同一已确认 `proposal` 投影本项 `semantic_row`。贴片直接使用 `overlay_action` 的主体、初态、动作和结果。带 `timing` 的贴片同时收到换算好的 `overlay_local_timing`，按本镜局部 24fps 帧安排起势、落定和停留。其他画面可由 `timing` 和镜头起点换算。`proposal` 提供同渠道、同模板的整表语境。原生 Skill 落实本镜的构图、材质与编舞。
+`prepare_template_inputs` 和 `execute_native_skill` 从同一已确认 `proposal` 投影本项 `semantic_row`。首次设计按 `visual_task` 落实本句的场景、主体、触发动作和结果，贴片同时使用 `overlay_action`。带 `timing` 的贴片同时收到换算好的 `overlay_local_timing`，按本镜局部 24fps 帧安排起势、落定和停留。其他画面可由 `timing` 和镜头起点换算。`proposal` 提供同渠道、同模板的整表语境。原生 Skill 按题材落实本镜的构图、材质与动作设计。
 
 GBRO 的首尾帧准备也使用这份交接。`proposal` 指完整清单，`source_approval` 单独指确认回执。确认表展示 `required_content` 的含义和必须出现的词。渠道与模板仍在合格候选中联合最大化。当前 Job 确实缺少视频生成渠道时，才可用 `constraint_refs.requirement={source:"authorization",purpose:"video"}` 排除依赖该渠道的设计候选。局部返修仍沿用明确的改动范围和候选锁。
 
@@ -50,9 +50,11 @@ Sweety 风格保留完整原生视觉创作和 build，通过原生画面检查�
 
 ## 贴片摆位
 
-原生制作收到 `overlay_group_target` 后，以实际剪后 A-roll、字幕和编号位置为底图，先安排主体、运动路径和必要文字，再制作完整动作。目标是最终 1080×1920 画布上约 734×168 像素的图文组，其中宽和高任一达到目标即可。字号和卡片尺寸按本期文字及可用空间确定，给脸、关键手势和字幕留出空间。
+首次构图以前景实际可见的主体、短提示和卡片为一组。以实际剪后 A-roll、字幕和编号位置为底图，按 `overlay_group_target` 在 1080×1920 竖屏上从 864×192 像素构图，约占画面宽度八成。主体占用主要空间，字号和卡片按内容撑开，给完整运动路径、脸、关键手势和字幕留出空间。
 
-首次出镜头时，`segment_render.py` 用现有透明层的边界计算确定实际可见图文组。贴片偏小时同时放大图标、文字和卡片，达到一个目标边或用足安全空间即落位。同一时段重叠的图层共享一个变换，完整动作范围参与安全边距计算，靠演员一侧的原边界保留。已达目标的组沿用原尺寸。
+生成镜头时，`segment_render.py` 从透明层定位图文组。宽和高共同决定所需倍率，按完整动作范围和可用安全空间同比例缩放。重叠图层共用一个变换，保持图形和文字的相对位置。整组在可用范围内水平居中，靠近演员的一侧沿用原边界。
+
+`prepare_template_inputs` 和 `execute_native_skill` 使用 `overlay_labels` 传递本项已确认的短文案。单组件镜头沿用 `visible_text`，多组件镜头按本项语义的 `required_content.terms` 取对应短词。固定模板写入已选内容槽，自由创作将短词贴近所指物件并对齐口播。
 
 固定目标标注 `motion-graphics-native/callout_pin` 与同组图层沿用原坐标，标签与标注线在原生场景中定尺。需要固定横坐标的开放创作贴片用 `canvas_translation.x` 绑定原位。仅设定纵向偏移时，继续使用独立贴片的整组布局。
 

@@ -18,8 +18,8 @@
   },
   "aroll_overlay": {
     "group_size": {
-      "width_ratio": 0.68,
-      "height_ratio": 0.0875
+      "width_ratio": 0.8,
+      "height_ratio": 0.1
     },
     "font_family": "PingFang SC, sans-serif",
     "foreground": "#242a2d",

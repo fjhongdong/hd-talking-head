@@ -57,4 +57,4 @@
 
 当前视觉阶段明确保留本轮 proposal 和授权。新上传与生成提交只消费当前有效授权；新清单未包含的旧 `ready` 请求不能发出。仍包含的同一请求可重新绑定本轮授权并保留任务 ID 与上传。`submitting/pending/unknown` 请求沿原任务查询对账，`completed` 保留来源证明并复用，不重新入队。
 
-交付按当前 delivery manifest 文件身份分版。稳定交片保存在 `delivered/<身份>/`，该版 delivered 和 accepted 分开登记。新版即使视频字节相同，也等待本版用户反馈；旧反馈不能接受新版。同版重复操作幂等，历史记录不代替当前状态。具体命令与文件位置见[执行入口](stage-runner.md)。
+看片视频保存在 Job 的 `delivered/<身份>/`，该版 delivered 和 accepted 分开登记。每版使用自己的实际用户反馈。新版确认并发布后，正式作品目录只留一份 `成片.mp4`，清理同一 Job 已登记的旧成片副本，交付回执继续按身份保存。具体命令与文件位置见[执行入口](stage-runner.md)。

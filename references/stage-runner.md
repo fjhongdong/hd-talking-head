@@ -44,7 +44,7 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 `--artifact-scope` 可重复，实际编号先解析到当前清单的 segment，不重编号。制作继续使用 `run_stage`；不提供通用人工 `approve`、手工 `ready/complete` 或第二套初始化入口。终验 JSON 标识本 Job、`stage=delivery`、用户看到的当前成片与交付 manifest，以及实际用户原话。默认入口和显式 `--stage delivery` 使用同一处理逻辑；旧版反馈拒绝，不静默丢弃。
 
-交付身份来自当前阶段登记的 `12-delivery/delivery-manifest.json` 文件 SHA。稳定交片保存在 `delivered/<身份>/final.mp4`，回执位于 `manifests/delivery/<身份>/delivered.json` 与 `accepted.json`。以返回的 `delivery_file` 交片，后续返修不能覆盖它。全局工作流计数变化不使同一版验收失效；新交付身份必须重新终验。查询只读当前阶段身份，不扫描历史记录猜最新版，也不写回执。
+交付身份来自当前阶段登记的 `12-delivery/delivery-manifest.json` 文件 SHA。待确认视频用 `delivered/<身份>/final.mp4`，回执位于 `manifests/delivery/<身份>/delivered.json` 与 `accepted.json`。看片和定稿都使用当次返回的 `delivery_file`。每个交付身份由对应的实际用户反馈确认。查询只读当前阶段身份。
 
 ## 正式合成
 
@@ -54,7 +54,9 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 ## 统一交付目录
 
-正式入口在交付完成后将三份现有文件发布到 `<skill-root 的父目录>/素材与作品/<视频标题>/`。`素材与作品/` 专用于定稿交付。每个标题目录只留 `成片.mp4`、`封面_9x16.png`、`封面_3x4.png`。标题取本期已登记封面标题，并清理文件名中的路径字符。对外返回 `delivery_directory`、`delivery_file`、`cover_9x16_file`、`cover_3x4_file`，直接用这些路径交付。预览与中间产物保存在 Job 内，项目原始素材独立存放在 `制作素材/`。
+待确认时发 Job 内的 `delivery_file` 和现有封面路径。用户明确确认当前版后，正式入口发布到 `<skill-root 的父目录>/素材与作品/<视频标题>/`，目录内是一份 `成片.mp4`、一张 `封面_9x16.png` 和一张 `封面_3x4.png`。标题取本期已登记封面标题，并清理文件名中的路径字符。对外返回定稿路径，直接用于最终交付。
+
+新的确认版发布成功后，同一 Job 已登记且文件身份匹配的旧视频移到系统废纸篓，重复导出的旧副本一并收口。交付回执、原始素材和制作工程仍供后续返修使用。返修中的看片地址使用 Job 内当前视频。成片导出统一使用 `成片.mp4`。
 
 独立 3:4 从本工作区中匹配当前 Job 和封面标题的原生完成记录取得。多个候选须明确选择。归档入口复用已完成的图片。已有成片只整理文件，可显式指定已完成的 3:4 封面：
 
@@ -62,4 +64,4 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 python3.12 <skill-root>/run.py export_delivery --job <job-dir> --cover-3x4 <已完成独立3:4封面.png>
 ```
 
-`--cover-3x4` 在只有一个本期匹配产物时可省略。相同内容重复整理直接复用。同标题替换时，旧目录完整移入 `video-jobs/交付历史/<视频标题>/` 下的独立子目录，新版使用原标题路径。归档位置记录在 Job 的 `manifests/delivery-export.json`，验收状态由用户的真实反馈单独决定。
+`--cover-3x4` 在只有一个本期匹配产物时可省略。相同确认版重复整理直接复用。确认新版时，同一 Job 的旧交付副本随新成片发布收口。同名目录中的其他作品按独立作品转入 `video-jobs/交付历史/<视频标题>/`。当前交付位置登记在 Job 的 `manifests/delivery-export.json`。

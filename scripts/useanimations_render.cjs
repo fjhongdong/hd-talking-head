@@ -95,8 +95,9 @@ async function render() {
       const bottom = y + groupHeight;
       const abovePresenter = bottom <= height / 2;
       const room = abovePresenter ? bottom - zone.top : safeHeight;
-      const scale = Math.max(1, Math.min(width * groupSize.width_ratio / groupWidth,
-        height * groupSize.height_ratio / groupHeight, safeWidth / groupWidth, room / groupHeight));
+      const targetScale = Math.max(width * groupSize.width_ratio / groupWidth,
+        height * groupSize.height_ratio / groupHeight);
+      const scale = Math.max(1, Math.min(targetScale, safeWidth / groupWidth, room / groupHeight, 2));
       const scaledWidth = groupWidth * scale;
       const left = Math.max(zone.left, Math.min(width - zone.right - scaledWidth,
         x + (groupWidth - scaledWidth) / 2));

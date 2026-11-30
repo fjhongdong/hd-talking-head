@@ -33,6 +33,7 @@ class CheckOnlyStageTests(unittest.TestCase):
             base = {'producer_type': 'dependency', 'dependency_id': 'barty-motion-graphics'}
             director = {'segments': [{'segment_id': 'seg-001', 'start': 2, 'end': 4, 'bindings': {
                 'waiting': base, 'dependent': base, 'ready': {**base, 'brief_sha256': 'a' * 64}},
+                'visible_text': ['组队放大', '先练熟'],
                 'visual_strategy': {'mode': 'none', 'composition': {'family': 'aroll_with_overlay', 'component_dependencies': [
                     {'component_id': 'dependent', 'depends_on': ['waiting']}]}, 'components': [
                     {'component_id': 'waiting', 'kind': 'code_generated'},
@@ -42,7 +43,7 @@ class CheckOnlyStageTests(unittest.TestCase):
                         'visual_task': '分清练熟和组队两个状态。',
                         'overlay_action': {'subject': '一组木块', 'initial_state': '一枚木块独自扣合',
                                            'movement': '多枚同样的木块从两端合拢并接上它', 'result': '同组木块拼成完整拱桥'},
-                        'required_content': {'order': {'meaning': '练熟先于组队'}},
+                        'required_content': {'order': {'meaning': '练熟先于组队', 'terms': ['组队放大']}},
                         'components': [{'segment_id': 'seg-001', 'component_id': cid,
                                         'timing': {'action_start_frame': 54, 'settled_frame': 66, 'visible_until_frame': 95}}
                                        for cid in ('waiting', 'dependent', 'ready')]}
@@ -79,6 +80,7 @@ class CheckOnlyStageTests(unittest.TestCase):
                 self.assertTrue(native_action['next'].startswith('Execute the original native workflow.'))
                 self.assertEqual(native_action['semantic_row'], semantic)
                 self.assertEqual(native_action['overlay_action'], semantic['overlay_action'])
+                self.assertEqual(native_action['overlay_labels'], ['组队放大'])
                 self.assertEqual(native_action['overlay_local_timing'],
                                  {'action_start_frame': 6, 'settled_frame': 18, 'visible_until_frame': 47})
                 dispatch.assert_called_once_with(job, authorized['source'], treatment, ('seg-001', 'ready'),
@@ -92,6 +94,7 @@ class CheckOnlyStageTests(unittest.TestCase):
                 self.assertEqual(preparations[0]['proposal'], native_action['proposal'])
                 self.assertEqual(preparations[0]['semantic_row'], native_action['semantic_row'])
                 self.assertEqual(preparations[0]['overlay_action'], native_action['overlay_action'])
+                self.assertEqual(preparations[0]['overlay_labels'], native_action['overlay_labels'])
                 self.assertEqual(preparations[0]['overlay_local_timing'], native_action['overlay_local_timing'])
                 self.assertEqual(preparations[0]['parent_subtitle_layout']['placement'], 'standard')
                 finalize.assert_not_called()
@@ -681,14 +684,15 @@ class ReviewAndDispatchTests(unittest.TestCase):
                               stages={'delivery': {'status': 'ready', 'artifacts': records}})
         with mock.patch('edit.hd.tools.state.load_job', return_value=job), \
              mock.patch('edit.hd.tools.state.complete', side_effect=lambda j, s: j.stages[s].update(status='completed')) as complete, \
-             mock.patch('edit.hd.tools.delivery_approval.record_delivery') as delivered, \
+             mock.patch('edit.hd.tools.delivery_approval.record_delivery', return_value=self.root / 'delivered.json') as delivered, \
              mock.patch('edit.hd.tools.delivery_approval.approve_delivery') as accept, \
              mock.patch('export_delivery.export_delivery') as archive, \
+             mock.patch('export_delivery.preview_cover_paths', return_value={}), \
              mock.patch('edit.hd.tools.delivery_approval.current_delivery_status', return_value={'delivery_status': 'delivered'}):
             result = run_stage._finish_stage(self.root, 'delivery')
         complete.assert_called_once_with(job, 'delivery')
         delivered.assert_called_once_with(job)
-        archive.assert_called_once_with(job)
+        archive.assert_not_called()
         accept.assert_not_called()
         self.assertEqual(result['delivery_status'], 'delivered')
         self.assertNotIn('review_required', result)
@@ -973,8 +977,9 @@ class DirectProductionCompletionTests(unittest.TestCase):
         from edit.hd.tests.media_fixture import make_av_fixture
         import audit_job_completion as audit
         # Exercise revision-specific delivery receipts. Public archive copies have a separate smoke test.
-        self.enterContext(mock.patch('export_delivery.export_delivery'))
+        publish = self.enterContext(mock.patch('export_delivery.export_delivery'))
         self.enterContext(mock.patch('export_delivery.exported_paths', return_value={}))
+        self.enterContext(mock.patch('export_delivery.preview_cover_paths', return_value={}))
         self.enterContext(mock.patch.object(delivery, '_validate_formal_composition'))
         with tempfile.TemporaryDirectory() as directory, mock.patch('edit.hd.tools.startup.require_startup'):
             root = Path(directory).resolve()
@@ -1017,6 +1022,7 @@ class DirectProductionCompletionTests(unittest.TestCase):
             first_acceptance = job.job_dir / delivery.receipt_paths(first_manifest)[1]
             self.assertFalse(first_acceptance.exists())
             first_result = run_stage._execute_one_stage(job.job_dir, PROJECT)
+            publish.assert_not_called()
             first_file = Path(first_result['delivery_file'])
             first_bytes = first_file.read_bytes()
             first_manifest_bytes = first_file.with_name('delivery-manifest.json').read_bytes()
@@ -1026,6 +1032,7 @@ class DirectProductionCompletionTests(unittest.TestCase):
                 delivery.approve_delivery(job,delivery_manifest_sha256=first_manifest['sha256'],
                     delivery_sha256=hashlib.sha256(first_bytes).hexdigest(),user_confirmation='')
             accepted = run_stage._execute_one_stage(job.job_dir, PROJECT, review=first_review)
+            publish.assert_called_once()
             self.assertEqual(accepted['delivery_status'], 'accepted')
             acceptance_bytes = first_acceptance.read_bytes()
             receipt_bytes = receipt_path.read_bytes()

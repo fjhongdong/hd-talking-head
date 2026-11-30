@@ -106,10 +106,13 @@ def _summary(job, stage: str, **extra) -> dict:
     if stage == 'delivery' and result['status'] == 'completed':
         from edit.hd.tools import delivery_approval
         result.update(delivery_approval.current_delivery_status(job))
-        from export_delivery import exported_paths
-        result.update(exported_paths(job))
         if result['delivery_status'] == 'delivered':
-            result['next'] = '成片已交付，等待用户实际观看后终验。'
+            from export_delivery import preview_cover_paths
+            result.update(preview_cover_paths(job))
+            result['next'] = '请用户观看本版视频并确认，确认后发布到正式作品目录。'
+        elif result['delivery_status'] == 'accepted':
+            from export_delivery import exported_paths
+            result.update(exported_paths(job))
     return result
 
 
@@ -119,9 +122,11 @@ def _finish_stage(job_dir: Path, stage: str, **extra) -> dict:
     if job.stages[stage]['status'] == 'ready':
         state.complete(job, stage)
     if stage == 'delivery' and job.stages[stage]['status'] == 'completed':
-        delivery_approval.record_delivery(job)
-        from export_delivery import export_delivery
-        export_delivery(job)
+        receipt = delivery_approval.record_delivery(job)
+        acceptance = receipt.with_name('accepted.json')
+        if acceptance.exists() or acceptance.is_symlink():
+            from export_delivery import export_delivery
+            export_delivery(job)
     return _summary(job, stage, **extra)
 
 
@@ -143,6 +148,8 @@ def _review(job, stage: str, review: dict) -> dict:
         manifest = next(r for r in job.stages[stage]['artifacts'] if r['path'] == '12-delivery/delivery-manifest.json')
         delivery_approval.approve_delivery(job, delivery_manifest_sha256=manifest['sha256'],
             delivery_sha256=final['sha256'], user_confirmation=review['user_confirmation'])
+        from export_delivery import export_delivery
+        export_delivery(job)
         return _summary(state.load_job(job.job_dir), stage)
     raise ValueError('Machine stages complete automatically; only the visual list and delivered film consume user confirmation')
 
@@ -452,8 +459,17 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
     handoffs = confirmation._semantic_handoffs(frozen_treatment, authorized['payload']['source'])
     segments_by_id = {segment['segment_id']: segment for segment in draft['segments']}
     for (sid, _), handoff in handoffs.items():
+        segment = segments_by_id[sid]
+        strategy = segment['visual_strategy']
+        if strategy['composition']['family'] == 'aroll_with_overlay':
+            labels = segment.get('visible_text', [])
+            if len(strategy['components']) > 1:
+                terms = {term for item in handoff['semantic_row'].get('required_content', {}).values()
+                         for term in item.get('terms', [])}
+                labels = [label for label in labels if label in terms]
+            handoff['overlay_labels'] = list(dict.fromkeys(labels))
         if 'overlay_action' in handoff and 'timing' in handoff:
-            segment_start_frame = round(segments_by_id[sid]['start'] * 24)
+            segment_start_frame = round(segment['start'] * 24)
             handoff['overlay_local_timing'] = {cue: frame - segment_start_frame
                                                for cue, frame in handoff['timing'].items()}
 
@@ -515,21 +531,28 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
     creative_context = (
         'Use semantic_row as the confirmed task: preserve its quote, meaning, visible subject, relationship '
         'or change, and every required_content item. Fill the selected fixed route\'s approved content slots '
-        'from expression_basis.content when present. In a creative route, use the native workflow to '
-        'design the staging so the subject is recognizable and its action or relationship carries the meaning. '
-        'If the focus changes, make the new subject and its relationship visible and hold the result. '
+        'from expression_basis.content when present. In a creative route, build the concrete scene from '
+        'semantic_row.visual_task. Establish one recognizable focal subject in its setting and initial state. '
+        'For an action, show what triggers the change on the spoken cue and how the subject moves, is handed off, '
+        'or changes state. Hold the result with the context needed to read it. If the focus shifts, show the '
+        'connection to the next subject. For a condition or exception, make the deciding '
+        'detail and the different outcomes visible in the scene. Use size, position and contrast to guide the eye, '
+        'and choose shapes, materials and lighting that suit this subject. Prefer a light background and '
+        'light large surfaces for authored scenes. Keep readable contrast and the original colors of source media. '
         'When timing is present, use it as the approved plan on the edited-body 24fps clock. '
         'Use overlay_local_timing when provided, or map timing to the native scene clock from the segment start. '
         'Begin the key action at action_start_frame '
         'when supplied, make the required result clear by settled_frame, and keep it fully legible until '
         'the exclusive visible_until_frame. For an overlay, stage overlay_action as a visible event: show the '
         'recognizable subject in its initial state, give the key movement a clear path or state change, and hold '
-        'the resulting state long enough to grasp. Let the action carry the spoken relation. Use short labels '
-        'for names, precise values, or a distinction the action cannot identify on its own. '
+        'the resulting state long enough to grasp. Use the approved overlay_labels beside the subject or state '
+        'they explain. Use the assigned content slots when provided. Reveal each label once on the corresponding '
+        'spoken cue or action, while the object still shows the relation. '
         'Design the first composition on the final portrait canvas with the actual presenter and parent safe areas. '
         'The parent compositor centers standalone transparent overlay groups as a unit. Anchor callouts to '
         'their subject. Keep the full movement clear of faces, key gestures, subtitles and the presenter inset. '
-        'Size cards from the wrapped text and its padding before animating them. '
+        'Size cards from the wrapped text and its padding before animating them. Give the label layout a real '
+        'available width inside a position-only anchor before measuring the text. '
         'For authored HTML cards, apply hd-text-card to the body and hd-text-card-content to its editable text. '
         'Set a minimum height if needed and put motion transforms on the outer layer. Include data-hd-text-cards on the '
         'HTML root if JavaScript creates the cards. For supported authored React scenes, put a comment '

@@ -1,4 +1,4 @@
-"""Archive smoke: preserve real PNG bytes and existing delivery files."""
+"""Publish one accepted candidate and preserve source inputs."""
 import copy
 import json
 import shutil
@@ -28,16 +28,23 @@ class DeliveryExportTests(unittest.TestCase):
                 path.write_bytes(content)
                 job.stages[stage]['artifacts'].append({'path': name, **export._record(path)})
                 return path
-            registered('cover', '04-cover/cover-brief.json', json.dumps({'title': '文明/密码'}).encode())
+            cover_brief = registered('cover', '04-cover/cover-brief.json', json.dumps({'title': '文明/密码'}).encode())
             image = root / 'portrait.png'
             Image.new('RGB', (9, 16), 'orange').save(image)
             cover = registered('delivery', '12-delivery/cover/cover-9x16.png', image.read_bytes())
-            film = root / 'formal.mp4'
+            film = job.job_dir / 'delivered' / ('a' * 64) / 'final.mp4'
+            film.parent.mkdir(parents=True)
             film.write_bytes(b'existing formal film bytes')
             receipt = {'delivery_manifest': {'sha256': 'a' * 64}, 'delivery': export._record(film)}
+            jobs = {job.job_dir: job}
             with (mock.patch.object(export, 'DELIVERY_ROOT', root / '素材与作品'),
-                  mock.patch.object(export.delivery_approval, 'delivery_file', return_value=film),
-                  mock.patch.object(export.delivery_approval, 'validate_delivery_receipt', return_value=receipt)):
+                  mock.patch.object(export.state, 'load_job', side_effect=jobs.__getitem__),
+                  mock.patch.object(export.delivery_approval, 'validate_acceptance', return_value=receipt) as accepted):
+                accepted.side_effect = export.state.WorkflowError('waiting for actual acceptance')
+                with self.assertRaisesRegex(export.state.WorkflowError, 'actual acceptance'):
+                    export.export_delivery(job)
+                self.assertFalse(export.DELIVERY_ROOT.exists())
+                accepted.side_effect = None
                 with self.assertRaisesRegex(ValueError, '缺少独立3:4'):
                     export.export_delivery(job)
                 generated = job.root / 'punk-assets/punk-cover/one'
@@ -61,7 +68,8 @@ class DeliveryExportTests(unittest.TestCase):
                 old_job = copy.copy(job)
                 old_job.job_dir = root / 'old-job'
                 shutil.copytree(job.job_dir, old_job.job_dir)
-                # Explicit changed input replaces the final directory and preserves the old bundle.
+                jobs[old_job.job_dir] = old_job
+                # An export failure leaves the earlier delivery available.
                 old = portrait.read_bytes()
                 Image.new('RGB', (3, 4), 'green').save(portrait)
                 publish = export.delivery_approval._publish_once
@@ -81,9 +89,8 @@ class DeliveryExportTests(unittest.TestCase):
                 version = export.export_delivery(job, cover_3x4=portrait)
                 self.assertEqual(version, result)
                 self.assertEqual({p.name for p in Path(version['delivery_directory']).iterdir()}, set(export._FILES.values()))
-                archived = list((root / 'video-jobs/交付历史/文明_密码').iterdir())
-                self.assertEqual(len(archived), 1)
-                self.assertEqual((archived[0] / '封面_3x4.png').read_bytes(), old)
+                history = root / 'video-jobs/交付历史'
+                self.assertEqual(list(history.rglob('成片.mp4')), [])
                 self.assertEqual(Path(version['cover_3x4_file']).read_bytes(), portrait.read_bytes())
                 self.assertEqual(export.export_delivery(job, cover_3x4=portrait), version)
                 with self.assertRaisesRegex(ValueError, '损坏或被修改'):
@@ -111,12 +118,47 @@ class DeliveryExportTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'PNG'):
                     export.export_delivery(job, cover_3x4=renamed)
                 export.export_delivery(job, cover_3x4=portrait)
+                (Path(version['delivery_directory']) / '.DS_Store').touch()
+                first_receipt = job.job_dir / export.delivery_approval.receipt_paths(receipt['delivery_manifest'])[0]
+                first_receipt.parent.mkdir(parents=True, exist_ok=True)
+                first_receipt.write_text(json.dumps({**receipt, 'decision': 'delivered', 'job_id': job.job_id,
+                    'delivery': {**receipt['delivery'], 'path': '12-delivery/final.mp4'}}))
+                revision = job.job_dir / 'delivered' / ('b' * 64) / 'final.mp4'
+                revision.parent.mkdir(parents=True)
+                revision.write_bytes(b'accepted revised film')
+                receipt.update(delivery_manifest={'sha256': 'b' * 64}, delivery=export._record(revision))
+                accepted.side_effect = export.state.WorkflowError('waiting for actual acceptance')
+                with self.assertRaises(export.state.WorkflowError):
+                    export.export_delivery(job, cover_3x4=portrait)
+                self.assertEqual(Path(version['delivery_file']).read_bytes(), film.read_bytes())
+                accepted.side_effect = None
+                def move_to_fixture_trash(paths):
+                    self.assertEqual(paths, [film])
+                    film.rename(root / 'retired.mp4')
+                with mock.patch.object(export, '_trash_movies', side_effect=move_to_fixture_trash) as trash:
+                    self.assertEqual(export.export_delivery(job, cover_3x4=portrait), version)
+                    trash.assert_called_once_with([film])
+                self.assertEqual(Path(version['delivery_file']).read_bytes(), revision.read_bytes())
+                self.assertFalse(film.exists())
+                self.assertTrue(first_receipt.is_file())
+                self.assertEqual(list(history.rglob('成片.mp4')), [])
                 Path(version['delivery_file']).write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError, '损坏或被修改'):
                     export.exported_paths(job)
                 # A different production makes the old metadata stale, not accepted.
-                receipt['delivery_manifest']['sha256'] = 'b' * 64
+                receipt['delivery_manifest']['sha256'] = 'c' * 64
                 self.assertEqual(export.exported_paths(job), {})
+                Path(version['delivery_file']).write_bytes(revision.read_bytes())
+                cover_brief.write_text(json.dumps({'title': '文明的新标题'}))
+                job.stages['cover']['artifacts'][0].update(export._record(cover_brief))
+                latest = job.job_dir / 'delivered' / ('c' * 64) / 'final.mp4'
+                latest.parent.mkdir()
+                latest.write_bytes(b'accepted film with a new title')
+                receipt['delivery'] = export._record(latest)
+                published = export.export_delivery(job, cover_3x4=portrait)
+                self.assertEqual(Path(published['delivery_directory']).name, '文明的新标题')
+                self.assertEqual(Path(published['delivery_file']).read_bytes(), latest.read_bytes())
+                self.assertFalse(Path(version['delivery_directory']).exists())
 
 
 if __name__ == '__main__':

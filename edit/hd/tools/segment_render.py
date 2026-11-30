@@ -36,6 +36,7 @@ FPS = 24
 WIDTH = 1080
 HEIGHT = 1920
 SOFT_SAFE_BOTTOM = 1700
+# The artifact contract is stable across layout changes in the verified Skill release.
 RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v10-overlay-group-size"
 _HASH_CHUNK_SIZE = 1024 * 1024
 _SHA256 = frozenset("0123456789abcdef")
@@ -663,9 +664,9 @@ def _automatic_overlay_layouts(
         vertical_room = pivot - safe_top if above_presenter else safe_bottom - pivot
         scale = 1.0
         if safe_top <= sweep_top < sweep_bottom <= safe_bottom:
+            target_scale = max(target["width"] / (right - left), target["height"] / (bottom - top))
             scale = max(1.0, min(
-                target["width"] / (right - left),
-                target["height"] / (bottom - top),
+                target_scale,
                 (safe_right - safe_left) / (sweep_right - sweep_left),
                 vertical_room / (sweep_bottom - sweep_top),
                 2.0,
