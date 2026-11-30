@@ -228,7 +228,12 @@ class CoverDirectionTests(unittest.TestCase):
         output = self.job.job_dir / "03-cover-direction"
         self.assertEqual(self.job.stages["cover_direction"]["status"], "ready")
         self.assertEqual(record["direction"]["person_reference"]["source"], "user-material")
-        self.assertTrue((output / "direction-preview.png").is_file())
+        default_preview = (output / "direction-preview.png").read_bytes()
+        preview = self._punk_direction_preview()
+        # The automatic guide is a layout input. It must not copy a scene from the avatar.
+        self.assertEqual(default_preview, cover_direction._render_direction_preview(
+            record["direction"], preview.read_bytes(),
+        ))
 
         state.revise(self.job, "cover_direction", "核对可选设计预览的真实来源")
         before = {path.name: path.read_bytes() for path in output.iterdir()}
@@ -238,7 +243,6 @@ class CoverDirectionTests(unittest.TestCase):
             cover_direction.prepare_cover_direction(self.job, direction, direction_preview=outside)
         self.assertEqual(before, {path.name: path.read_bytes() for path in output.iterdir()})
 
-        preview = self._punk_direction_preview()
         supplied = preview.read_bytes()
         updated = cover_direction.prepare_cover_direction(self.job, direction, direction_preview=preview)
         self.assertEqual(updated["direction"]["person_reference"], record["direction"]["person_reference"])

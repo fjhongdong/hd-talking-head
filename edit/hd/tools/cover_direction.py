@@ -96,16 +96,25 @@ def cover_image_prompt(direction: Mapping, creative_prompt: object, aspect_ratio
         f"用图文让观众一眼理解这个看点「{hook}」。将「{focus}」做成标题的主焦点。"
         f"按本期设计组织标题「{treatment}」。看点说明用于指导画面，屏显标题沿用原文。",
         placement,
-        "头像参考只用于人物身份，方向预览只用于理解视觉关系。按本张封面的构图重新安排字组、场景和动作。",
+        "头像参考只提供脸型和五官身份。按本期内容重新设计背景、服装、姿势和道具。"
+        "方向预览用于理解图文关系，具体构图按本张封面的设计执行。",
         f"本期人物表情为「{direction['expression']}」。用眉眼、视线、嘴形和脸颊表现指定情绪，"
         "在手机缩略图中也能看清，保留本人的脸型、五官比例和真实肌肉变化。",
     ]
     if direction["composition"]["style_id"] == _PUNK_STYLE:
-        lines.append(
-            "让核心字组首先被看见，再用对齐、留白或视线把读者带向次级字组和关键画面。"
-            "用与题材匹配的中文展示字形和清楚的图底对比，让字组造型或图文关系带有本期主题的特征。"
-            "若设计包含交叠，保留标题的关键笔画。把字组和远近层次做到手机缩略图也一眼可辨。"
-        )
+        subtitle = direction.get("subtitle")
+        lines.extend([
+            "把标题承诺的看点画成能直接认出来的场景。让具体人物或物件做出一个看得见的动作，"
+            "同时留住观众理解这件事所需的结果。标题指向的能力或结果决定主要画面。",
+            f"把「{focus}」做成抢眼的大字，按本期设计让字形成为场景中的道具、物件的一部分或有作用的空间结构。"
+            "让人物或道具在字组上发生清楚的接触、承托、推动或穿过边缘等关系。"
+            "用共同光源、透视和接触阴影表现前后层次，交叠留在不影响阅读的外沿。"
+            "按题材选有辨识度的中文字形，用字号、留白和明暗对比把视线从大字引向关键动作。"
+            "构图同时保留完整笔画、五官和关键动作，缩到手机封面时依然读得清。",
+            f"副标题只用已定文案「{subtitle}」。" if subtitle else
+            "全图唯一可读文案就是已定主标题。同一句可以分行，也可以由多个场景物件承载。"
+            "道具上的其余版格留空。",
+        ])
     return "\n\n".join((creative_prompt.strip(), "\n".join(lines)))
 
 
@@ -477,9 +486,38 @@ def _rounded_person_card(
     return card
 
 
+def _render_punk_layout_guide(direction: Mapping[str, Any]) -> bytes:
+    ratio = direction["output_aspect_ratio"]
+    width, height = _PREVIEW_SIZES[ratio]
+    margin = round(min(width, height) * direction["safe_zones"]["safe_margin_ratio"])
+    content_width, content_height = width - 2 * margin, height - 2 * margin
+    composition = direction["composition"]
+    person_on_right = composition["person_side"] == "right"
+    person_width = min(content_width, round(width * composition["person_width_ratio"]))
+    person_left = width - margin - person_width if person_on_right else margin
+    portrait = ratio == "9:16"
+    title_width = content_width if portrait else min(
+        content_width, round(width * composition["blank_width_ratio"]),
+    )
+    title_left = margin if person_on_right else width - margin - title_width
+    title_top = margin + round(content_height * (0.64 if portrait else 0.42))
+
+    canvas = Image.new("RGB", (width, height), "#F7F4ED")
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((person_left, margin, person_left + person_width,
+                    margin + round(content_height * 0.72)), fill="#DEE6E4")
+    draw.rectangle((title_left, title_top, title_left + title_width,
+                    title_top + round(content_height * 0.24)), fill="#A9B7BB")
+    output = io.BytesIO()
+    canvas.save(output, format="PNG")
+    return output.getvalue()
+
+
 def _render_direction_preview(
     direction: Mapping[str, Any], person_png: bytes,
 ) -> bytes:
+    if direction["composition"]["style_id"] == _PUNK_STYLE:
+        return _render_punk_layout_guide(direction)
     width, height = _PREVIEW_SIZES[direction["output_aspect_ratio"]]
     unit = min(width, height)
     canvas = Image.new("RGB", (width, height), "#08141F")

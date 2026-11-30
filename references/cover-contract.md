@@ -4,15 +4,15 @@
 
 交付同时包含成片所用 9:16 封面与独立构图的 3:4 封面。新增生成在本期清单中列明次数和费用，沿用本期封面确认方式；已有文件直接复用。3:4 保留同一标题、人物身份与系列风格，按其比例独立构图，不裁切 9:16 冒充。将原生已完成图片和生成记录保存在本工作区的 `punk-assets/punk-cover/<本期目录>/`，`generation.json` 如实记录当前 `job_id`、`title`、`aspect_ratio: "3:4"`、`independently_composed: true`，图片为 `cover.png`。也可向[交付整理入口](stage-runner.md#统一交付目录)显式传入已完成文件。归档只复制现有字节，不追加生成或改图。
 
-按[封面标题样式](cover-title-style.md)先定观众想点开看的内容和一套具体标题设计。两种画幅共用看点和标题原文，各自定字组位置与留白。通过 `run.py run_generation --project-root <skill> --job <job> prepare-cover --request-id <id> --arguments-json <参数文件> --aspect-ratio <9:16 或 3:4>` 准备本地参考图生图请求。
+按[封面标题样式](cover-title-style.md)把主标题的看点变成一幕有动作的画面，再把大字放进这一幕。两种画幅共用看点和标题原文，各自设计字组、人物和道具的位置。通过 `run.py run_generation --project-root <skill> --job <job> prepare-cover --request-id <id> --arguments-json <参数文件> --aspect-ratio <9:16 或 3:4>` 准备本地参考图生图请求。
 
 在参数文件中用 `prompt` 描述本期主体、动作和场景，再填写 `cover_design` 的三项设计。
 
-- `viewer_hook` 写一句观众点进去会发现的具体事，作为画面创作依据。
-- `title_focus` 选已定标题里的一个核心字组。
-- `title_treatment` 写这一画幅如何放置主字组和辅助字组，读完哪组字会看到什么画面。将字形、断行和留白落实到这个关系上。
+- `viewer_hook` 写一句标题承诺的具体事，直接决定画面里的主体和动作。
+- `title_focus` 选完整主标题中首先要被看见的核心字组。
+- `title_treatment` 写清各字组由什么承载、人物或道具怎样与字发生关系，以及本画幅的字形、断行、遮挡和安全空间。
 
-入口将设计、已定标题原文、人物表情和画幅排版写进实际请求。提交并记录返回的完整 `arguments.prompt`。人物身份和方向预览沿用已登记的两张参考图。
+入口将看点、标题互动、标题原文、人物表情和画幅排版编入首次生图请求。默认的 Punk 构图参考只画人物区域与标题区域。头像单独提供人物身份。提交并记录返回的完整 `arguments.prompt`。
 
 只返修表情时，同时使用当前封面和本期原始头像，以当前封面锁住标题和构图，以头像保持人物身份。按用户要求局部改变眉眼、视线、脸颊和嘴形。首帧生视频使用本期最终采用的 9:16 图，沿用现有调用次数与费用授权。
 
