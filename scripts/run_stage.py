@@ -94,6 +94,22 @@ def _startup(job, project: Path) -> None:
     startup.require_startup(job)
 
 
+def _visual_list_for_chat(path: Path) -> str:
+    lines = path.read_text(encoding='utf-8').splitlines()
+    header = next((i for i, line in enumerate(lines)
+                   if line.startswith('| 编号 | 时间 | 类型 | 剪后原话 |')), None)
+    if header is None:
+        return ''
+    end = next((i for i in range(header + 1, len(lines)) if not lines[i].startswith('|')), len(lines))
+    sections = [line for line in lines[:header]
+                if line.startswith(('语义清单摘要：', '时间为剪后正文时间'))]
+    sections.append('\n'.join(lines[header:end]))
+    cost = next((i for i in range(end, len(lines)) if lines[i].startswith('生成费用说明：')), None)
+    if cost is not None:
+        sections += ['**生成费用**', '\n'.join(lines[cost:]).removeprefix('生成费用说明：').strip()]
+    return '\n\n'.join(sections)
+
+
 def _summary(job, stage: str, **extra) -> dict:
     result = {'job_id': job.job_id, 'job_dir': str(job.job_dir),
               'stage': stage, 'status': job.stages[stage]['status'],
@@ -103,6 +119,13 @@ def _summary(job, stage: str, **extra) -> dict:
                       if r['path'].endswith('/visual-routing.md')), None)
         if table:
             result['visual_list'] = table
+            if not result.get('user_confirmed') and not any(
+                r['path'].startswith('manifests/visual-authorization-r') for r in result['artifacts']
+            ):
+                markdown = _visual_list_for_chat(job.job_dir / table)
+                if markdown:
+                    result['visual_list_markdown'] = markdown
+                    result.setdefault('next', '把完整动效清单和费用直接贴在当前聊天，再请用户确认。')
     if stage == 'delivery' and result['status'] == 'completed':
         from edit.hd.tools import delivery_approval
         result.update(delivery_approval.current_delivery_status(job))
@@ -191,9 +214,9 @@ def run_visual_direction(job_dir: Path, project: Path, director_brief: Path | No
                     '能独立拍清并留足停留的视觉变化，先分列贴片与 B-roll，再定两类数量。'
                     '需要看清真实表情或手势的段落留给真人，同一变化的连续动作合在一起。'
                     '每项 visual_task 写清可见主体和动作、结果或对照。'
-                    '每项贴片先把口播变成一个看得懂的事件，在 overlay_action 中写出可辨主体 subject、'
-                    '初态 initial_state、运动 movement 和结果 result。用具体物件或真实界面，'
-                    '让动作本身表现原话的做法、变化或条件。用组件 timing 将起势、落定和停留挂到对应口播上。'
+                    '用具体物件或真实界面把动作演出来。贴片用 overlay_action，有动作的 B-roll 用组件的 '
+                    'scene_action 写明主体 subject、起点 initial_state、运动 movement 和落点 result。'
+                    '用组件 timing 把开始、落定和结果停留绑定到对应口播。'
                     '再选能做出这个动作的固定模板或开放创作路线。需要看完整操作时排成 B-roll。'
                     '精确数字、原文引语或静态资料也可直接成为主体。required_content 只补必须保留的画面要点、事实与文字。'
                     '匹配一次，核实候选能力和所需素材，再最大化渠道、最大化模板，最后校时。'}])
@@ -458,7 +481,7 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
     frozen_treatment = confirmation._read(confirmation._exact(job.job_dir, inputs['treatment']))
     handoffs = confirmation._semantic_handoffs(frozen_treatment, authorized['payload']['source'])
     segments_by_id = {segment['segment_id']: segment for segment in draft['segments']}
-    for (sid, _), handoff in handoffs.items():
+    for (sid, cid), handoff in handoffs.items():
         segment = segments_by_id[sid]
         strategy = segment['visual_strategy']
         if strategy['composition']['family'] == 'aroll_with_overlay':
@@ -468,10 +491,18 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
                          for term in item.get('terms', [])}
                 labels = [label for label in labels if label in terms]
             handoff['overlay_labels'] = list(dict.fromkeys(labels))
-        if 'overlay_action' in handoff and 'timing' in handoff:
-            segment_start_frame = round(segment['start'] * 24)
-            handoff['overlay_local_timing'] = {cue: frame - segment_start_frame
-                                               for cue, frame in handoff['timing'].items()}
+        action = next((ref['scene_action'] for ref in handoff['semantic_row']['components']
+                       if ref['segment_id'] == sid and ref['component_id'] == cid and 'scene_action' in ref),
+                      handoff.get('overlay_action'))
+        if action is not None:
+            frames = {'opening_frame': 0}
+            if 'timing' in handoff:
+                start_frame = round(segment['start'] * 24)
+                local_timing = {cue: frame - start_frame for cue, frame in handoff['timing'].items()}
+                frames.update(local_timing)
+                if 'overlay_action' in handoff:
+                    handoff['overlay_local_timing'] = local_timing
+            handoff['scene_action'] = {**action, 'frames': frames}
 
     pending = confirmation.unprepared_template_targets(draft, scene_plan)
     errors, invalid, native_actions = [], set(), {}
@@ -532,20 +563,18 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
         'Use semantic_row as the confirmed task: preserve its quote, meaning, visible subject, relationship '
         'or change, and every required_content item. Fill the selected fixed route\'s approved content slots '
         'from expression_basis.content when present. In a creative route, build the concrete scene from '
-        'semantic_row.visual_task. Establish one recognizable focal subject in its setting and initial state. '
-        'For an action, show what triggers the change on the spoken cue and how the subject moves, is handed off, '
-        'or changes state. Hold the result with the context needed to read it. If the focus shifts, show the '
-        'connection to the next subject. For a condition or exception, make the deciding '
+        'semantic_row.visual_task. Use the supplied scene_action for moving subjects. Lay out the opening and '
+        'landed state first, including the source and destination when an object is transferred. Animate the '
+        'same recognizable subject through the planned movement, then hold it and the result together. '
+        'If a copy is the point, retain the original while the copy reaches the destination. '
+        'For a condition or exception, make the deciding '
         'detail and the different outcomes visible in the scene. Use size, position and contrast to guide the eye, '
         'and choose shapes, materials and lighting that suit this subject. Prefer a light background and '
         'light large surfaces for authored scenes. Keep readable contrast and the original colors of source media. '
-        'When timing is present, use it as the approved plan on the edited-body 24fps clock. '
-        'Use overlay_local_timing when provided, or map timing to the native scene clock from the segment start. '
-        'Begin the key action at action_start_frame '
-        'when supplied, make the required result clear by settled_frame, and keep it fully legible until '
-        'the exclusive visible_until_frame. For an overlay, stage overlay_action as a visible event: show the '
-        'recognizable subject in its initial state, give the key movement a clear path or state change, and hold '
-        'the resulting state long enough to grasp. Use the approved overlay_labels beside the subject or state '
+        'Use scene_action.frames as the native 24fps keyframes when supplied. Start the movement at '
+        'action_start_frame, finish by settled_frame, and hold the result through the frame before visible_until_frame. '
+        'For still evidence use the reading window in timing, measured on the edited-body clock. '
+        'Use the approved overlay_labels beside the subject or state '
         'they explain. Use the assigned content slots when provided. Reveal each label once on the corresponding '
         'spoken cue or action, while the object still shows the relation. '
         'Design the first composition on the final portrait canvas with the actual presenter and parent safe areas. '
@@ -621,6 +650,12 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
             actions.extend(native)
     candidates = [candidate for candidate in generation_candidates
                   if (candidate.get('segment_id'), candidate.get('component_id')) not in invalid | dependency_blocked]
+    for candidate in candidates:
+        if candidate['action'] == 'prepare_template_inputs':
+            key = (candidate.get('segment_id'), candidate.get('component_id'))
+            if (scene_action := handoffs.get(key, {}).get('scene_action')) is not None:
+                candidate['scene_action'] = scene_action
+                candidate['next'] += ' 用 scene_action 的初态、落点和局部帧组织本镜首尾帧。'
     if actions or candidates or pending or errors or any((item or {}).get('status') != 'completed' for item in steps.values()):
         response = _summary(job, 'visual_direction', actions=actions, errors=errors,
             next='宿主可并行执行所列就绪项；错误项及其依赖暂停，回传生成结果或 realization 后继续。无需用户再次确认。')
@@ -1003,7 +1038,11 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
             except (ValueError, OSError):
                 confirmed_local_list = (payload or {}).get('confirmed_local_list')
                 if confirmed_local_list is None:
-                    return _summary(job, stage, actions=[{'action': 'confirm_visual_list', 'visual_list': _summary(job, stage).get('visual_list'), 'required': 'actual user_confirmation matching this Job/revision/artifacts'}])
+                    summary = _summary(job, stage)
+                    summary['actions'] = [{'action': 'confirm_visual_list',
+                        'visual_list': summary.get('visual_list'),
+                        'required': 'actual user_confirmation matching this Job/revision/artifacts'}]
+                    return summary
                 visual_confirmation.restore_confirmed_local_list(job, confirmed_local_list)
                 job = state.load_job(job_dir)
             return resume_visual_direction(job, project, payload)

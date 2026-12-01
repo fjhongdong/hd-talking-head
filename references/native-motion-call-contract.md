@@ -4,7 +4,7 @@
 
 用户确认完整清单与费用后，将真实原稿、语义、素材、词锚、时窗、输出规格和安全区交给选中的完整原生 Skill；原生 Skill 自主设计并执行其完整流程及技术 QA。父级交接本句的可见主体、关键动作与结果。原生可省的文案槽保持可省，不为满足适配器而填入制作编号或示例内容。不改第三方源码，不用自写动画冒充原生输出。各来源的实际入口及参数以其对应接入文档为准。
 
-`prepare_template_inputs` 和 `execute_native_skill` 从同一已确认 `proposal` 投影本项 `semantic_row`。首次设计按 `visual_task` 落实本句的场景、主体、触发动作和结果，贴片同时使用 `overlay_action`。带 `timing` 的贴片同时收到换算好的 `overlay_local_timing`，按本镜局部 24fps 帧安排起势、落定和停留。其他画面可由 `timing` 和镜头起点换算。`proposal` 提供同渠道、同模板的整表语境。原生 Skill 按题材落实本镜的构图、材质与动作设计。
+`prepare_template_inputs` 和 `execute_native_skill` 从同一已确认 `proposal` 投影本项 `semantic_row`。两类动效的首次设计直接使用下发的 `scene_action`，内容来自本组件的动作设计或对应 `overlay_action`。`scene_action.frames` 已把组件 `timing` 换算为本镜的 24fps 帧，绘制时直接用它定首画面、起势、落定和停留。静态证据用原 `visual_task` 和阅读时窗。`proposal` 提供同渠道、同模板的整表语境。原生 Skill 按题材落实本镜的构图、材质与动作设计。
 
 GBRO 的首尾帧准备也使用这份交接。`proposal` 指完整清单，`source_approval` 单独指确认回执。确认表展示 `required_content` 的含义和必须出现的词。渠道与模板仍在合格候选中联合最大化。当前 Job 确实缺少视频生成渠道时，才可用 `constraint_refs.requirement={source:"authorization",purpose:"video"}` 排除依赖该渠道的设计候选。局部返修仍沿用明确的改动范围和候选锁。
 

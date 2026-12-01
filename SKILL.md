@@ -16,9 +16,9 @@ description: 将用户提供的口播视频和文稿整理、剪辑、制作视�
 启动时只请用户选定本期的生图渠道和模型、生视频渠道和模型，已有本期明确选择时直接沿用。服务固定管理模型时按真实工具标明。画幅、帧率、开场和音频按下列制作约定执行，无需再作为配置确认。转写上传授权独立处理，新增生成次数及费用随整张清单确认。
 
 1. 按[文稿与时间](references/stage-contracts.md#文稿与时间)校对实际口播，剪除口误和异常停顿，保留开场白、自然呼吸和原声音画时钟。
-2. 按[动效数量与节奏](references/visual-quality-contract.md#动效数量与节奏)从剪后口播找出能独立拍清的变化，分别定贴片与 B-roll 的数量。选模板前，把本句要呈现的具体场景、主体和变化写进 `visual_task`。贴片同时用 `overlay_action` 记录初态、动作和末态，从本句提炼[短提示](references/motion-text-readability.md)随动作显示。按口播词锚安排起势、落定和停留，再匹配一次。在适配的候选里先最大化渠道、再最大化模板，最后校时。
-3. 向用户一次展示完整清单与费用。清单列明编号、类型、时间、内容、渠道、模板及新增生成。已有明确确认的本地清单可按[接续入口](references/stage-runner.md#接续已确认的本地清单)登记。新增付费调用先核对[当前授权](references/visual-assets-preflight.md#清单与授权)。
-4. 首次制作按[动效创作要求](references/visual-quality-contract.md#动效创作要求)让观众先认出主体，再看见口播触发的变化和落定结果。构图、造型和材质随题材选择。贴片整组按竖屏安排好物件、动作空间和必要文字，由原生 Skill 按[完整原生调用](references/native-motion-call-contract.md)完成设计和渲染。
+2. 按[动效数量与节奏](references/visual-quality-contract.md#动效数量与节奏)从剪后口播找出能独立拍清的变化，分别定贴片与 B-roll 的数量。选模板前，把本句要呈现的具体场景、主体和变化写进 `visual_task`。贴片用 `overlay_action`，有动作的 B-roll 用组件的 `scene_action`，先定主体、动作起点和落定画面。贴片从本句提炼[短提示](references/motion-text-readability.md)随动作显示。按口播词锚安排起势、落定和停留，再匹配一次。在适配的候选里先最大化渠道、再最大化模板，最后校时。
+3. 把完整动效清单和费用直接发在当前聊天正文，再请用户确认。逐条列编号、类型、时间、画面与动作、渠道、模板及新增生成。优先使用阶段返回的 `visual_list_markdown`。已有明确确认的本地清单可按[接续入口](references/stage-runner.md#接续已确认的本地清单)登记。新增付费调用先核对[当前授权](references/visual-assets-preflight.md#清单与授权)。
+4. 首次制作按[动效创作要求](references/visual-quality-contract.md#动效创作要求)直接使用动作和镜头局部帧，先摆好开始和落定的画面，再用同一主体的运动连起两者。构图、造型和材质随题材选择。贴片整组按竖屏安排好物件、动作空间和必要文字，由原生 Skill 按[完整原生调用](references/native-motion-call-contract.md)完成设计和渲染。
 5. 由 `run.py run_stage` 完成正式字幕、带编号的合成，发本 Job 的待确认视频供用户观看。按原编号[局部返修](references/visual-revision-reuse.md)。用户确认后在[统一交付目录](references/stage-runner.md#统一交付目录)发布一份 `成片.mp4` 和两张封面，收口同一任务的旧成片副本。
 
 生产阶段的技术检查、交付和用户人工终验统一按[阶段合同](references/stage-contracts.md#制作交付与状态)。用户明确要求单独确认封面时，按[封面合同](references/cover-contract.md)展示并等待本期采用意见。

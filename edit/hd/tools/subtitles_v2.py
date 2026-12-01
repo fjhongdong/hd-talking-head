@@ -396,6 +396,12 @@ def build_render_plan(
             if not matches:
                 raise SubtitlesV2Error("approved long subtitle keyword cannot fit intact")
             long_intervals.update(matches)
+        # One source anchor can hold a whole list of names. Keep its timing
+        # intact and let the existing card layout wrap between the names.
+        long_word_intervals = {
+            (index, index + 1) for index, word in enumerate(selected)
+            if subtitles._visible_glyph_count([word]) > subtitles._CUE_TARGET_MAX
+        }
         chunks = subtitles._partition_subtitle_words(
             selected,
             chunks,
@@ -409,12 +415,13 @@ def build_render_plan(
                 selected, [*keywords, *protected_phrases, *_chinese_word_phrases(selected_text)]
             ),
             layout_cache=layout_cache,
-            long_keyword_intervals=long_intervals,
+            long_keyword_intervals=long_intervals | long_word_intervals,
         )
         chunk_left = 0
         for chunk in chunks:
             chunk_right = chunk_left + len(chunk)
             long_keyword = (chunk_left, chunk_right) in long_intervals
+            shares_one_anchor = (chunk_left, chunk_right) in long_word_intervals
             chunk_left = chunk_right
             text = "".join(str(word["text"]) for word in chunk).lstrip(
                 "，,、。；;：:！？!?"
@@ -441,6 +448,8 @@ def build_render_plan(
             render_cue = {**cue, "bottom": bottom}
             candidates = []
             for keyword in keywords:
+                if shares_one_anchor and _compact_text(keyword) != _compact_text(text):
+                    continue
                 visible_keyword = _keyword_substring(text, keyword)
                 if visible_keyword is None:
                     continue

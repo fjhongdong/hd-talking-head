@@ -47,8 +47,22 @@ class CheckOnlyStageTests(unittest.TestCase):
                         'components': [{'segment_id': 'seg-001', 'component_id': cid,
                                         'timing': {'action_start_frame': 54, 'settled_frame': 66, 'visible_until_frame': 95}}
                                        for cid in ('waiting', 'dependent', 'ready')]}
+            director['segments'].append({
+                'segment_id': 'seg-002', 'start': 4, 'end': 6, 'bindings': {'main': base},
+                'visual_strategy': {'mode': 'single',
+                    'composition': {'family': 'single_full_frame', 'presenter_mode': 'hidden'},
+                    'components': [{'component_id': 'main', 'kind': 'code_generated'}]}})
+            paper = {'subject': '旧介绍纸条', 'initial_state': '纸条在旧页上，新页的介绍栏留空',
+                     'movement': '纸条复印一份，沿斜线落进新页空栏',
+                     'result': '纸条嵌在新页栏里，旧页保留原介绍'}
+            broll = {'row_id': 'two', 'quote': '已有的介绍可以直接用。', 'semantic': '复用原介绍。',
+                     'visual_task': '让旧介绍到达新商品页。',
+                     'components': [{'segment_id': 'seg-002', 'component_id': 'main',
+                                     'scene_action': paper,
+                                     'timing': {'action_start_frame': 104, 'settled_frame': 120,
+                                                'visible_until_frame': 144}}]}
             treatment = {'scenes': [{'segment_id': 'seg-001', 'component_id': 'ready', 'brief_path': 'ready.json'}],
-                         'semantic_lists': {'overlay': [semantic], 'broll': []}}
+                         'semantic_lists': {'overlay': [semantic], 'broll': [broll]}}
             (root / 'ready.json').write_text(json.dumps({'result_record_path': 'result.json'}))
             (root / 'director.json').write_text(json.dumps(director))
             (root / 'treatment.json').write_text(json.dumps(treatment))
@@ -74,7 +88,12 @@ class CheckOnlyStageTests(unittest.TestCase):
                  mock.patch.object(run_stage, '_summary', side_effect=lambda j, s, **kw: kw), \
                  mock.patch('edit.hd.tools.visual_plan.prepare_visual_direction') as finalize:
                 result = run_stage.resume_visual_direction(job, PROJECT)
-                self.assertCountEqual([a['action'] for a in result['actions']], ['query', 'run_native_skill'])
+                self.assertCountEqual([a['action'] for a in result['actions']],
+                                      ['query', 'run_native_skill', 'prepare_template_inputs'])
+                broll_action = next(a for a in result['actions'] if a.get('segment_id') == 'seg-002')
+                self.assertEqual(broll_action['scene_action'], {
+                    **paper, 'frames': {'opening_frame': 0, 'action_start_frame': 8,
+                                        'settled_frame': 24, 'visible_until_frame': 48}})
                 native_action = next(a for a in result['actions'] if a['action'] == 'run_native_skill')
                 self.assertEqual(native_action['proposal'], authorized['payload']['source'])
                 self.assertTrue(native_action['next'].startswith('Execute the original native workflow.'))
@@ -83,13 +102,16 @@ class CheckOnlyStageTests(unittest.TestCase):
                 self.assertEqual(native_action['overlay_labels'], ['组队放大'])
                 self.assertEqual(native_action['overlay_local_timing'],
                                  {'action_start_frame': 6, 'settled_frame': 18, 'visible_until_frame': 47})
+                self.assertEqual(native_action['scene_action'], {
+                    **semantic['overlay_action'], 'frames': {'opening_frame': 0, **native_action['overlay_local_timing']}})
                 dispatch.assert_called_once_with(job, authorized['source'], treatment, ('seg-001', 'ready'),
                                                  'fixture', root / 'ready.json', 'a' * 64)
                 self.assertNotIn('same_template_context', native_action)
                 finalize.assert_not_called()
                 with mock.patch.object(confirmation, 'generation_item', return_value=('image-A', {'status': 'completed'})):
                     result = run_stage.resume_visual_direction(job, PROJECT)
-                preparations = [a for a in result['actions'] if a['action'] == 'prepare_template_inputs']
+                preparations = [a for a in result['actions']
+                                if a['action'] == 'prepare_template_inputs' and a['segment_id'] == 'seg-001']
                 self.assertEqual([(a['segment_id'], a['component_id']) for a in preparations], [('seg-001', 'waiting')])
                 self.assertEqual(preparations[0]['proposal'], native_action['proposal'])
                 self.assertEqual(preparations[0]['semantic_row'], native_action['semantic_row'])
@@ -100,7 +122,8 @@ class CheckOnlyStageTests(unittest.TestCase):
                 finalize.assert_not_called()
                 dispatch.side_effect = ValueError('stale prepared brief')
                 result = run_stage.resume_visual_direction(job, PROJECT)
-                self.assertEqual([a['action'] for a in result['actions']], ['query'])
+                self.assertCountEqual([a['action'] for a in result['actions']],
+                                      ['query', 'prepare_template_inputs'])
                 self.assertEqual(result['errors'], [{'segment_id': 'seg-001', 'component_id': 'ready',
                                                     'error': 'stale prepared brief'}])
                 finalize.assert_not_called()
@@ -630,15 +653,26 @@ class ReviewAndDispatchTests(unittest.TestCase):
 
     def test_visual_list_requires_user_confirmation_and_records_generation_scope(self):
         from edit.hd.tools import visual_confirmation as confirmation
+        routing = ('# 本期完整清单\n\n语义清单摘要：贴片1处 / B-roll1项 / 合计2\n\n'
+                   '时间为剪后正文时间，最终成片按封面时长统一偏移。\n\n'
+                   '| 编号 | 时间 | 类型 | 剪后原话 | 画面任务 |\n|---|---|---|---|---|\n'
+                   '| 1 | 1.0–2.0s | 贴片 | 打开抽屉 | 拉开抽屉取出单据 |\n'
+                   '| 2 | 2.0–4.0s | B-roll | 填进报销单 | 同一张发票落进表格 |\n\n'
+                   '## 渠道分布\n\n制作内部数据\n\n生成费用说明：预计 108 点\n')
         records = []
         for name, data in (('proposal.json', {'source_id': 'current-proposal'}),
-                           ('visual-routing.md', '本期完整清单')):
+                           ('visual-routing.md', routing)):
             path = self.root / '07-visual-confirmation/current' / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(data) if isinstance(data, dict) else data)
             records.append(confirmation._record(self.root, path))
         job = SimpleNamespace(job_id='this-job', job_dir=self.root, revision=7,
                               stages={'visual_direction': {'status': 'ready', 'artifacts': records}})
+        inline = run_stage._summary(job, 'visual_direction')['visual_list_markdown']
+        self.assertIn('拉开抽屉取出单据', inline)
+        self.assertIn('同一张发票落进表格', inline)
+        self.assertIn('预计 108 点', inline)
+        self.assertNotIn('制作内部数据', inline)
         review = {'job_id': job.job_id, 'job_dir': str(job.job_dir), 'revision': 7,
                   'stage': 'visual_direction', 'artifacts': copy.deepcopy(records)}
         with self.assertRaises(ValueError):
@@ -655,6 +689,7 @@ class ReviewAndDispatchTests(unittest.TestCase):
         self.assertTrue(result['user_confirmed'])
         self.assertNotIn('review_required', result)
         self.assertEqual(result['visual_list'], records[1]['path'])
+        self.assertNotIn('visual_list_markdown', result)
 
     def test_production_does_not_start_without_visual_list_approval(self):
         job = SimpleNamespace(stages={'visual_assets': {'status': 'pending'}})
