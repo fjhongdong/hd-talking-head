@@ -13,9 +13,11 @@ import subprocess
 from PIL import Image, ImageDraw, ImageFont
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 from typing import Any, Mapping
 
 from . import (
+    behind_keywords,
     broll_component_executor,
     confirmed_content,
     contract_artifacts,
@@ -1958,13 +1960,16 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             **({"number_overlay": number_overlay} if number_overlay is not None else {}),
             **({"spoken_intro_inputs": spoken_intro_inputs} if spoken_intro_inputs is not None else {}),
         )
-        try:
-            subprocess.run(
-                command, check=True, capture_output=True,
-                timeout=max(600, int(duration * 20)),
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise PreviewV2Error("preview composition failed") from exc
+        with TemporaryDirectory(prefix="behind-keywords-", dir=stage) as keyword_work:
+            try:
+                illustrated = behind_keywords.render_segments(arroll, visual_plan_payload, subtitle_plan,
+                                                              manifest, job.job_dir, Path(keyword_work))
+                behind_keywords.insert_segments(command, illustrated)
+                subprocess.run(command, check=True, capture_output=True, timeout=max(600, int(duration * 20)))
+            except behind_keywords.BehindKeywordsError as exc:
+                raise PreviewV2Error(str(exc)) from exc
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise PreviewV2Error("preview composition failed") from exc
         if spoken_intro_inputs is not None:
             spoken_subtitles.unlink()
         media = _validate_media(output, frames=output_frames, duration=output_duration,

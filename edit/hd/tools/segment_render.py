@@ -36,8 +36,10 @@ FPS = 24
 WIDTH = 1080
 HEIGHT = 1920
 SOFT_SAFE_BOTTOM = 1700
-# The artifact contract is stable across layout changes in the verified Skill release.
-RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v10-overlay-group-size"
+RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v14-overlay-interior-spacing"
+_PANEL_PADDING_X = 36
+_PANEL_PADDING_Y = 26
+_PANEL_CONTENT_SCALE = 0.92
 _HASH_CHUNK_SIZE = 1024 * 1024
 _SHA256 = frozenset("0123456789abcdef")
 _JOURNAL_SUFFIX = ".publication-journal.json"
@@ -108,6 +110,18 @@ class _OverlayPlacement:
     y: int
     width: int = WIDTH
     height: int = HEIGHT
+    use_full_width: bool = True
+
+
+@dataclass(frozen=True)
+class _OverlayPanel:
+    x: int
+    y: int
+    width: int
+    height: int
+    start: int
+    end: int
+    window_end: int
 
 
 def overlay_group_target() -> dict[str, int]:
@@ -561,14 +575,15 @@ def _layout(
 
 
 def _overlay_frame_bounds(
-    path: Path, frame_count: int, *, top: int, height: int,
+    path: Path, frame_count: int, *, left: int, top: int, width: int, height: int,
+    min_alpha: int = 32,
 ) -> dict[int, tuple[int, int, int, int, float]]:
     # Ignore soft shadows and glows when locating the visible group. Use the
     # amount of visible content to distinguish the full layout from its entrance.
     layout_filter = (
         f"fps={FPS},trim=end_frame={frame_count},alphaextract,format=gray,"
-        f"crop={WIDTH}:{height}:0:{top}:exact=1,"
-        "lut=y='if(gte(val,32),val,0)',bbox=min_val=1,signalstats,"
+        f"crop={width}:{height}:{left}:{top}:exact=1,"
+        f"lut=y='if(gte(val,{min_alpha}),val,0)',bbox=min_val=0,signalstats,"
         "metadata=mode=print:file=-"
     )
     try:
@@ -585,11 +600,11 @@ def _overlay_frame_bounds(
         fields = dict(line.split("=", 1) for line in data.splitlines())
         if "lavfi.bbox.x1" in fields:
             bounds[int(header.split()[0])] = (
-                int(fields["lavfi.bbox.x1"]),
-                int(fields["lavfi.bbox.x2"]) + 1,
+                left + int(fields["lavfi.bbox.x1"]),
+                left + int(fields["lavfi.bbox.x2"]) + 1,
                 top + int(fields["lavfi.bbox.y1"]),
                 top + int(fields["lavfi.bbox.y2"]) + 1,
-                float(fields["lavfi.signalstats.YAVG"]) * height,
+                float(fields["lavfi.signalstats.YAVG"]) * width * height,
             )
     return bounds
 
@@ -598,13 +613,15 @@ def _automatic_overlay_layouts(
     recipe: Mapping[str, Any],
     artifacts: tuple[broll_component_executor.ComponentArtifact, ...],
     paths: tuple[Path, ...],
-) -> dict[str, _OverlayPlacement]:
+) -> tuple[dict[str, _OverlayPlacement], tuple[_OverlayPanel, ...]]:
     if recipe["composition"]["family"] != "aroll_with_overlay":
-        return {}
+        return {}, ()
     components = {component["component_id"]: component for component in recipe["components"]}
     groups = []
     running_end = 0
     for artifact, path in sorted(zip(artifacts, paths), key=lambda pair: pair[0].render_window["start_frame"]):
+        if artifact.opacity == 0:
+            continue
         start = artifact.render_window["start_frame"]
         end = artifact.render_window["end_frame"]
         if not groups or start >= running_end:
@@ -616,13 +633,13 @@ def _automatic_overlay_layouts(
 
     target = overlay_group_target()
     placements = {}
+    panels = []
     for group in groups:
-        # A group can include a callout or another explicitly positioned layer.
-        # Its target coordinate owns the layout of all the associated graphics.
-        if any(component.get("template_id") == "motion-graphics-native/callout_pin"
-               or "x" in translation or component["invocation_record"].get("canvas_alignment")
-               for _, _, component, translation in group):
-            continue
+        # A pin owns the point it calls out. A fixed translation owns the
+        # group's center, so its content can still be inset around that center.
+        has_target_pin = any(component.get("template_id") == "motion-graphics-native/callout_pin"
+                             for _, _, component, _ in group)
+        fixed_position = has_target_pin or any("x" in translation for _, _, _, translation in group)
         by_frame: dict[int, tuple[int, int, int, int, float]] = {}
         safe_left, safe_right, safe_top, safe_bottom = 0, WIDTH, 0, HEIGHT
         for artifact, path, component, translation in group:
@@ -631,21 +648,29 @@ def _automatic_overlay_layouts(
             left, top, width, height, _ = _layout(artifact, component["layer_role"])
             safe_left, safe_right = max(safe_left, left), min(safe_right, left + width)
             safe_top, safe_bottom = max(safe_top, top), min(safe_bottom, top + height)
-            y = translation.get("y", 0)
+            x, y = translation.get("x", 0), translation.get("y", 0)
             if translation:
+                left = max(0, -x)
                 top = max(0, -y)
+                width = min(WIDTH, WIDTH - x) - left
                 height = min(HEIGHT, HEIGHT - y) - top
+            elif not fixed_position:
+                left, width = 0, WIDTH
             is_image = artifact.artifact_media_type == "image"
-            bounds = _overlay_frame_bounds(path, 1 if is_image else duration, top=top, height=height)
+            count = 1 if is_image else duration
+            crop = {"left": left, "top": top, "width": width, "height": height}
+            bounds = _overlay_frame_bounds(path, count, **crop)
+            if not bounds:
+                bounds = _overlay_frame_bounds(path, count, **crop, min_alpha=1)
             if not bounds:
                 continue
             if is_image:
                 bounds = dict.fromkeys(range(duration), next(iter(bounds.values())))
             for frame, (left, right, top, bottom, coverage) in bounds.items():
                 old = by_frame.get(start + frame, (WIDTH, 0, HEIGHT, 0, 0.0))
-                by_frame[start + frame] = (min(left, old[0]), max(right, old[1]),
+                by_frame[start + frame] = (min(left + x, old[0]), max(right + x, old[1]),
                                             min(top + y, old[2]), max(bottom + y, old[3]),
-                                            coverage + old[4])
+                                            coverage * artifact.opacity + old[4])
         if not by_frame:
             continue
 
@@ -653,35 +678,113 @@ def _automatic_overlay_layouts(
         sweep_right = max(row[1] for row in by_frame.values())
         sweep_top = min(row[2] for row in by_frame.values())
         sweep_bottom = max(row[3] for row in by_frame.values())
-        left, right, top, bottom, _ = max(by_frame.values(), key=lambda row: (row[4], row[1] - row[0]))
-        if sweep_right - sweep_left > safe_right - safe_left:
-            safe_left, safe_right = 0, WIDTH
+        if not fixed_position:
+            left, right, top, bottom, _ = max(by_frame.values(), key=lambda row: (row[4], row[1] - row[0]))
+            motion_width, motion_height = sweep_right - sweep_left, sweep_bottom - sweep_top
+            if motion_width > safe_right - safe_left:
+                safe_left, safe_right = 0, WIDTH
+            padding = min(_PANEL_PADDING_X, (safe_right - safe_left - motion_width) // 2)
+            safe_left, safe_right = safe_left + padding, safe_right - padding
 
-        # Grow away from the presenter side of the existing placement, using
-        # the whole animation envelope to reserve entrances and exits.
-        above_presenter = sweep_bottom <= HEIGHT // 2
-        pivot = sweep_bottom if above_presenter else sweep_top
-        vertical_room = pivot - safe_top if above_presenter else safe_bottom - pivot
-        scale = 1.0
-        if safe_top <= sweep_top < sweep_bottom <= safe_bottom:
-            target_scale = max(target["width"] / (right - left), target["height"] / (bottom - top))
-            scale = max(1.0, min(
-                target_scale,
-                (safe_right - safe_left) / (sweep_right - sweep_left),
-                vertical_room / (sweep_bottom - sweep_top),
-                2.0,
-            ))
+            # Grow away from the presenter and reserve room for the board as
+            # well as the group's complete motion.
+            above_presenter = sweep_bottom <= HEIGHT // 2
+            pivot = sweep_bottom if above_presenter else sweep_top
+            vertical_room = pivot - safe_top if above_presenter else safe_bottom - pivot
+            scale = 1.0
+            if safe_top <= sweep_top < sweep_bottom <= safe_bottom:
+                vertical_room -= min(_PANEL_PADDING_Y, vertical_room - motion_height)
+                target_scale = max(target["width"] / (right - left), target["height"] / (bottom - top))
+                scale = max(1.0, min(
+                    target_scale, (safe_right - safe_left) / motion_width,
+                    vertical_room / motion_height, 2.0,
+                ))
 
-        width, height = math.floor(WIDTH * scale), math.floor(HEIGHT * scale)
-        scale_x, scale_y = width / WIDTH, height / HEIGHT
-        shift = math.floor((WIDTH - scale_x * (left + right)) / 2)
-        lower = safe_left - math.floor(scale_x * sweep_left)
-        upper = safe_right - math.ceil(scale_x * sweep_right)
-        x = min(upper, max(lower, shift))
-        for artifact, _, _, translation in group:
-            y = round(pivot - scale_y * (pivot - translation.get("y", 0)))
-            placements[artifact.component_id] = _OverlayPlacement(x, y, width, height)
-    return placements
+            width, height = math.floor(WIDTH * scale), math.floor(HEIGHT * scale)
+            scale_x, scale_y = width / WIDTH, height / HEIGHT
+            shift = math.floor((WIDTH - scale_x * (left + right)) / 2)
+            lower = safe_left - math.floor(scale_x * sweep_left)
+            upper = safe_right - math.ceil(scale_x * sweep_right)
+            x = min(upper, max(lower, shift))
+            for artifact, _, _, translation in group:
+                y = round(pivot - scale_y * (pivot - translation.get("y", 0)))
+                placements[artifact.component_id] = _OverlayPlacement(x, y, width, height)
+            sweep_left = x + math.floor(scale_x * sweep_left)
+            sweep_right = x + math.ceil(scale_x * sweep_right)
+            sweep_top = math.floor(pivot + scale_y * (sweep_top - pivot))
+            sweep_bottom = math.ceil(pivot + scale_y * (sweep_bottom - pivot))
+
+        board_x = max(0, sweep_left - _PANEL_PADDING_X)
+        board_y = max(0, sweep_top - _PANEL_PADDING_Y)
+        board_right = min(WIDTH, sweep_right + _PANEL_PADDING_X)
+        board_bottom = min(max(SOFT_SAFE_BOTTOM, sweep_bottom), sweep_bottom + _PANEL_PADDING_Y)
+        if not has_target_pin:
+            center_x = (sweep_left + sweep_right) / 2
+            center_y = (sweep_top + sweep_bottom) / 2
+            for artifact, _, _, translation in group:
+                original = placements.get(artifact.component_id)
+                if original is None:
+                    original = _OverlayPlacement(translation.get("x", 0), translation.get("y", 0),
+                                                 use_full_width=False)
+                width = round(original.width * _PANEL_CONTENT_SCALE)
+                height = round(original.height * _PANEL_CONTENT_SCALE)
+                x = round(center_x + (original.x - center_x) * width / original.width)
+                y = round(center_y + (original.y - center_y) * height / original.height)
+                placements[artifact.component_id] = _OverlayPlacement(x, y, width, height, original.use_full_width)
+        start = max(group[0][0].render_window["start_frame"], min(by_frame) - 2)
+        end = max(by_frame) + 1
+        window_end = max(artifact.render_window["end_frame"] for artifact, *_ in group)
+        panels.append(_OverlayPanel(board_x, board_y, board_right - board_x, board_bottom - board_y,
+                                    start, end, window_end))
+    return placements, tuple(panels)
+
+
+def _overlay_panel_filters(panel: _OverlayPanel, canvas_index: int) -> tuple[str, str]:
+    duration = panel.end - panel.start
+    radius = min(28, (panel.width - 1) // 2, (panel.height - 1) // 2)
+    edge = (
+        f"{radius}-hypot(max(0,{radius}-min(X,W-1-X)),"
+        f"max(0,{radius}-min(Y,H-1-Y)))"
+    )
+    # Render the rounded surface once, then animate the shared plate in alpha.
+    rim = f"28*clip(2-({edge}),0,1)"
+    alpha = f"st(0,{edge});clip(ld(0)+0.5,0,1)*(110+20*Y/H+24*lt(ld(0),2))"
+    enter = min(8, (duration - 1) // 2)
+    entrance = ""
+    age = f"(t-{panel.start / FPS:.9f})"
+    sway_x = min(12, panel.x, WIDTH - panel.x - panel.width)
+    sway_y = max(0, min(7, panel.y, SOFT_SAFE_BOTTOM - panel.y - panel.height))
+    x = f"{panel.x}+{sway_x}*sin(2*PI*{age}/2.1)"
+    y = f"{panel.y}+{sway_y}*sin(2*PI*{age}/2.7)"
+    if enter:
+        entrance = f"fade=t=in:s=0:n={enter}:alpha=1,"
+        rise = max(0, min(18, SOFT_SAFE_BOTTOM - panel.y - panel.height - sway_y))
+        y += f"+{rise}*pow(max(0,1-(t*{FPS}-{panel.start})/{enter}),3)"
+    label = f"aroll_panel_{canvas_index}"
+    return (
+        f"color=c=white:s={panel.width}x{panel.height}:r={FPS},format=gbrap,trim=end_frame=1,"
+        f"geq=r='34-12*Y/H+{rim}':g='32-12*Y/H+{rim}':b='42-13*Y/H+{rim}':a='{alpha}',"
+        f"loop=loop=-1:size=1:start=0,trim=end_frame={duration},setpts=N/({FPS}*TB),"
+        f"format=rgba,{entrance}setpts=PTS+{panel.start}/({FPS}*TB)[{label}]",
+        f"[canvas_{canvas_index}][{label}]overlay=x='{x}':y='{y}':"
+        f"eof_action=pass:format=rgb:alpha=straight:"
+        f"enable='between(n,{panel.start},{panel.end - 1})'[canvas_{canvas_index + 1}]",
+    )
+
+
+def _overlay_exit_weights(panels: tuple[_OverlayPanel, ...]) -> tuple[str, str] | None:
+    weights, windows = [], []
+    for panel in panels:
+        fade = min(5, (panel.end - panel.start - 1) // 2)
+        first = panel.end - 1 - fade if fade else panel.end
+        last = panel.window_end - 1
+        if first > last:
+            continue
+        # blend's N is one-based. Keep the clean frame through any native tail.
+        progress = f"clip((N-1-{first})/{fade},0,1)" if fade else "1"
+        weights.append(f"between(N-1,{first},{last})*{progress}")
+        windows.append(f"between(n,{first},{last})")
+    return ("+".join(weights), "+".join(windows)) if weights else None
 
 
 def build_filter_graph(
@@ -691,6 +794,8 @@ def build_filter_graph(
     frames: int,
     camera_framings: Mapping[str, dict] | None = None,
     overlay_layouts: Mapping[str, _OverlayPlacement] | None = None,
+    overlay_panels: tuple[_OverlayPanel, ...] = (),
+    behind_person_text: bool = False,
 ) -> str:
     """Build the sole frame-level composition graph for approved artifacts."""
 
@@ -776,6 +881,21 @@ def build_filter_graph(
     )
     artifacts_by_id = {artifact.component_id: artifact for artifact in artifacts}
     canvas_index = 0
+    if behind_person_text:
+        if family not in {"no_broll", "aroll_with_overlay"} or presenter_mode != "full_frame":
+            raise SegmentRenderError("behind-person text needs full-frame A-roll")
+        filters.extend((
+            f"[{len(artifacts) + 1}:v]fps={FPS},format=rgba,setpts=PTS-STARTPTS[back_text]",
+            "[canvas_0][back_text]overlay=0:0:eof_action=pass:format=rgb:alpha=straight[canvas_1]",
+        ))
+        canvas_index = 1
+    overlay_exit = _overlay_exit_weights(overlay_panels)
+    if overlay_exit is not None:
+        filters.append(f"[canvas_{canvas_index}]format=gbrp,split=2[canvas_{canvas_index + 1}][before_overlays]")
+        canvas_index += 1
+    for panel in overlay_panels:
+        filters.extend(_overlay_panel_filters(panel, canvas_index))
+        canvas_index += 1
     for input_position, artifact in ordered:
         if type(artifact) is not broll_component_executor.ComponentArtifact:
             raise SegmentRenderError("component artifact type is invalid")
@@ -844,15 +964,15 @@ def build_filter_graph(
             continue
         if composition.get("family") == "aroll_with_overlay":
             auto_layout = (overlay_layouts or {}).get(artifact.component_id)
-            auto_centered = auto_layout is not None
             if auto_layout is not None:
                 offset_x, offset_y = auto_layout.x, auto_layout.y
             placement = ""
             if translation is None:
                 # Auto placement measures the complete group before shifting.
                 # Keep the vertical safe area and let the offset set the x margins.
-                crop_left = 0 if auto_centered else left
-                crop_width = WIDTH if auto_centered else width
+                full_width = auto_layout is not None and auto_layout.use_full_width
+                crop_left = 0 if full_width else left
+                crop_width = WIDTH if full_width else width
                 placement = (f"crop={crop_width}:{height}:{crop_left}:{top},"
                              f"pad={WIDTH}:{HEIGHT}:{crop_left}:{top}:color=black@0,")
             if auto_layout is not None and (auto_layout.width, auto_layout.height) != (WIDTH, HEIGHT):
@@ -863,7 +983,7 @@ def build_filter_graph(
                 )
             # Composite before chroma subsampling so odd integer offsets are
             # not silently rounded by overlay's YUV420 default.
-            overlay_format = ':format=rgb' if translation is not None or auto_centered else ''
+            overlay_format = ':format=rgb' if translation is not None or auto_layout is not None else ''
             filters.append(
                 f"[component_{input_position}_input]"
                 f"{placement}"
@@ -919,6 +1039,15 @@ def build_filter_graph(
             f"enable='between(n,{start},{end - 1})'[canvas_{next_canvas}]"
         )
         canvas_index = next_canvas
+    if overlay_exit is not None:
+        weight, enable = overlay_exit
+        # Fade the finished stack towards the same frame without the stickers.
+        filters.extend((
+            f"[canvas_{canvas_index}]format=gbrp[with_overlays]",
+            f"[with_overlays][before_overlays]blend=all_expr='A+(B-A)*({weight})':"
+            f"enable='{enable}'[canvas_{canvas_index + 1}]",
+        ))
+        canvas_index += 1
     if presenter_mode == "bottom_window":
         try:
             avatar = avatar_profile.validate_avatar(composition.get("avatar"), frames=frames)
@@ -1258,6 +1387,8 @@ def _ffmpeg_command(
     output: Path,
     segment_start: float,
     frames: int,
+    *,
+    behind_person_text: Path | None = None,
 ) -> tuple[str, ...]:
     command: list[str] = [
         "ffmpeg",
@@ -1275,6 +1406,8 @@ def _ffmpeg_command(
         if artifact.artifact_media_type == "image":
             command.extend(("-loop", "1", "-framerate", "24"))
         command.extend(("-i", str(snapshot)))
+    if behind_person_text is not None:
+        command.extend(("-i", str(behind_person_text)))
     command.extend(
         (
             "-filter_complex",
@@ -1968,12 +2101,13 @@ def _render_segment_video(
             arroll_snapshot, artifact_snapshots = _snapshot_inputs(
                 job, artifacts, stage, arroll
             )
-            overlay_layout = _automatic_overlay_layouts(
+            overlay_layout, overlay_panels = _automatic_overlay_layouts(
                 prepared.recipe, prepared.artifacts, artifact_snapshots
             )
             graph = build_filter_graph(
                 prepared.recipe, prepared.artifacts, frames=prepared.frames,
                 camera_framings=cameras, overlay_layouts=overlay_layout,
+                overlay_panels=overlay_panels,
             )
             stage_video = stage / "segment.mp4"
             command = _ffmpeg_command(
