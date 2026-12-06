@@ -35513,7 +35513,7 @@
         "仅输出整屏无声 H.264 竖屏片段；圆形头像、原声和唯一字幕轨由父级统一合成。"
       ],
       "reviewed_sources": {
-        "edit/hd/tools/dependency_contracts.py": "66770823f85d8f72966d545ac19359055ac5e43e905d283701d3dae9f2011432",
+        "edit/hd/tools/dependency_contracts.py": "993438027043d64946f65db57676097227c556c5408a3b31b7cc488ca5034967",
         "references/cover-opening-bgm.md": "189f8387ee9e9e04511d0b04be90f12960ca53a3934ac3f272e4662697734ee5",
         "scripts/lemo_wake_adapter.py": "75dc152c8eddd9bb7e5a0cc290e3fbad800248ee0c5f31325f8bb818c6d64ca5",
         "vendor/lemo-wake/skills/wake/SKILL.md": "bb6b9c65c611cf951da61eed3274ed07a96adf26cd353e32d596c3707ad1bf01",
@@ -60527,6 +60527,614 @@
         "mode": "full_scene",
         "evidence_ref": "vendor/onetake/SKILL.md"
       }
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/clay",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/STYLE.md": "dfcdb746f31d192d4ff526f546256bfa05027113b1572d876161fcbd4590282a",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/style.json": "f785cdf07f5ea03dd95e5e5422d425cc492762921b34438b9bef76ebf798797c"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "可塑的油泥小偶，适合表情和动作明显变化的日常场景。",
+      "tags": {
+        "actions": [
+          "揉捏",
+          "压扁伸展",
+          "练习动作"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "黏土定格",
+          "clay"
+        ],
+        "subjects": [
+          "黏土小偶",
+          "手工布景"
+        ]
+      },
+      "title": "Lemo Animi｜黏土定格",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/papercraft",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/STYLE.md": "0475248c6beb99fae602083927232be7f1a51c162607d040f347a2750d7c84a8",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/style.json": "a57303e05a6ea35ad2fef35f4f936259f21cc7565a7fa2b7fe1338c12410dd99"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "裁切、折叠与分层的纸艺微缩景，适合揭示、相遇和道具交接。",
+      "tags": {
+        "actions": [
+          "折叠展开",
+          "递交",
+          "逐层揭示"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "纸艺立体定格",
+          "papercraft"
+        ],
+        "subjects": [
+          "纸质角色",
+          "纸质道具"
+        ]
+      },
+      "title": "Lemo Animi｜纸艺立体定格",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/tin",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/STYLE.md": "a3f9880323f744cec32cf98c4e0c6ec22c839fa050db512de8e9facb66c4fea5",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/style.json": "293881c3881b8bac543d6a099c5d5ceb2171cb60f87a99fbd01520ea7b39a8ed"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "复古印刷铁皮玩具，明晰的机械节奏和较硬的运动。",
+      "tags": {
+        "actions": [
+          "上发条",
+          "机械推进",
+          "启动与停止"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "铁皮玩具定格",
+          "tin"
+        ],
+        "subjects": [
+          "发条玩具",
+          "机器"
+        ]
+      },
+      "title": "Lemo Animi｜铁皮玩具定格",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/felt",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/STYLE.md": "2369979910dc127e5cb4d3ff9ac551feb49410f31f9e620796d648f30d7d90de",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/style.json": "a2285b22af54997cc91d7e2aa0a5b51cf6622023f1e88ff2b439ebba0943468a"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "毛毡小偶与毛边轮廓，适合柔和的角色互动和冷暖光变化。",
+      "tags": {
+        "actions": [
+          "靠近",
+          "递交",
+          "依偎"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "羊毛毡定格",
+          "felt"
+        ],
+        "subjects": [
+          "毛毡小动物",
+          "柔软道具"
+        ]
+      },
+      "title": "Lemo Animi｜羊毛毡定格",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/cardboard",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/STYLE.md": "78612cc41f974ff17a0ae8176eb19d1700340fe8a8ba26db44b0ededc1c0b5a0",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/style.json": "7fefecb5263ffe489dfbc46cead1c3fe5ba402b5a1a0a42b4f208b5991df4990"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "瓦楞纸板和胶带质感，适合组装、制作和小型发明。",
+      "tags": {
+        "actions": [
+          "装配",
+          "搭建",
+          "移动道具"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "纸板箱定格",
+          "cardboard"
+        ],
+        "subjects": [
+          "纸箱",
+          "手工装置"
+        ]
+      },
+      "title": "Lemo Animi｜纸板箱定格",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/wood",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/STYLE.md": "1b44dec55c6400985f405bc9212e5cf735446b1c806db2ef9ae20ed059f36952",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/style.json": "6ca1fc3957e1c5f71f578266360de72ee7ebd649987426a5680a445281f4ddce"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "木纹、雕刻与关节转动，适合手艺和物件活过来的镜头。",
+      "tags": {
+        "actions": [
+          "握持",
+          "转动",
+          "站起"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "木偶定格",
+          "wood"
+        ],
+        "subjects": [
+          "木偶",
+          "手作木件"
+        ]
+      },
+      "title": "Lemo Animi｜木偶定格",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/crochet",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/STYLE.md": "bd5fc2596ad1a4ebe4d2e42e3881aa41f4c23a7d049eb3e5fb342e27f093ed02",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/style.json": "920577f9607a07861f86730f3b7300fa427edcc6d7cc5fbc76538a3d5ed60eb8"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "钩织针目和柔软织物，适合小角色探索和协作。",
+      "tags": {
+        "actions": [
+          "膨胀",
+          "围合",
+          "接力"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "钩织玩偶定格",
+          "crochet"
+        ],
+        "subjects": [
+          "钩织玩偶",
+          "柔软道具"
+        ]
+      },
+      "title": "Lemo Animi｜钩织玩偶定格",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/fabric",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/STYLE.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "已批准口播的主体、道具和场景",
+        "人物动作表、手和道具的接触点、景别与镜头运动"
+      ],
+      "evidence": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/STYLE.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/style.json",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+        "references/lemo-animi-native-source.json",
+        "references/lemo-animi-template-catalog.json",
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py"
+      ],
+      "limitations": [
+        "使用本期原生影片工程和授权素材创作；示例资产只用于风格参考。",
+        "当前接法输出整屏无声竖屏 B-roll，字幕、小窗和原声由母片合成。",
+        "实际生图沿用本期授权；发布保留上游要求的署名。"
+      ],
+      "reviewed_sources": {
+        "references/lemo-animi-native-source.json": "026e3c72c5d5d56d57dee698ff97254bbeb9f575b495a7050a1281712b1f4a31",
+        "references/lemo-animi-template-catalog.json": "8588bf9042d9c21d4c756f62634be953f3c6030dfd1dbb3e38a3866cc2bd4a6c",
+        "scripts/lemo_animi_native_adapter.py": "21e8eefff181afee9142c4c3f6fe744fc5fd8b756febb740d0589c3f1a936e6b",
+        "scripts/lemo_animi_native_runtime.py": "612c5c963adcfdef5ca24ffe8ae7e1a3192f2623db3734abf94dfa342c450b4f",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md": "8aeab0437ea14bf0b813f6bd3b9c6c4b83e7609b15aa28681c061872355ba039",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md": "2c5076bd0697a43c4493d778d79ecfc023948f5afc01ec77bcb55aacc09eb139",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md": "d5528ef5f1c5033ed005b14c5d994385b23765249451dc49ce8bb65f8bc9f34e",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py": "1330f54dfc402308f0582ae1192013395219048d4e9b6dab4a7fd4b4978eb3bb",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py": "0cad6d4cb132596643cc2190d6076f0483e596a8c211f13192276b2b77ddc316",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py": "7c56c07d625a445b13bc5a9b7abece0341304cfab38f646b1035f934b1f86d50",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/STYLE.md": "5024d7b0111ab274ee01a1424740d3331423353e9e486c4eb07cdebd95813bf4",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/style.json": "4e6bd9508e3b50195a2f62b79815f4b9060285b106e89d59c9d54f375b03dfa3"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "拼布、针脚和铺叠布景，适合行走、寻找和逐步到达。",
+      "tags": {
+        "actions": [
+          "踏步",
+          "跟随",
+          "跨越"
+        ],
+        "feelings": [],
+        "patterns": [
+          "动作表",
+          "微缩布景"
+        ],
+        "relations": [
+          "接触",
+          "状态变化"
+        ],
+        "styles": [
+          "定格动画",
+          "布偶拼布定格",
+          "fabric"
+        ],
+        "subjects": [
+          "拼布角色",
+          "布景"
+        ]
+      },
+      "title": "Lemo Animi｜布偶拼布定格",
+      "uses": [
+        "broll"
+      ]
     }
   ],
   "schema_version": 3

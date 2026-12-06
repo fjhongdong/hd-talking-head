@@ -14,6 +14,19 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class BrollSkillSelectionTest(unittest.TestCase):
+    def _shotcraft_candidates(self, templates):
+        module = SimpleNamespace(SOURCES={'video-shotcraft': ()}, ENTRY='entry', VERSION='1',
+                                 load_template_catalog=lambda *_args, **_kwargs: templates)
+        empty = SimpleNamespace(load_template_catalog=lambda *_args, **_kwargs: [])
+
+        def catalog_module(name, _path):
+            selected = module if name == '_motion_native_catalog' else empty
+            return SimpleNamespace(module=selected, loader=SimpleNamespace(exec_module=lambda _module: None))
+
+        with patch.object(selection.importlib.util, 'spec_from_file_location', side_effect=catalog_module), \
+             patch.object(selection.importlib.util, 'module_from_spec', side_effect=lambda spec: spec.module):
+            return selection.motion_native_candidates(ROOT)
+
     def test_cinecode_keeps_shared_routes_and_selects_only_feasible_drawings(self):
         from edit.hd.tools import motion_capabilities as motion, motion_match_cache as cache
         from scripts.cinecode_catalog import validate_material_plan
@@ -59,13 +72,7 @@ class BrollSkillSelectionTest(unittest.TestCase):
     def test_original_phase_budgets_reach_selection_without_freezing_demo_length(self):
         path = ROOT / 'references/video-shotcraft-template-catalog.json'
         templates = json.loads(path.read_text())['native_paths']
-        module = SimpleNamespace(SOURCES={'video-shotcraft': ()}, ENTRY='entry', VERSION='1',
-                                 load_template_catalog=lambda *_args, **_kwargs: templates)
-        empty = SimpleNamespace(load_template_catalog=lambda *_args, **_kwargs: [])
-        spec = SimpleNamespace(loader=SimpleNamespace(exec_module=lambda _module: None))
-        with patch.object(selection.importlib.util, 'spec_from_file_location', return_value=spec), \
-             patch.object(selection.importlib.util, 'module_from_spec', side_effect=[module, empty, empty, empty]):
-            rows = selection.motion_native_candidates(ROOT)
+        rows = self._shotcraft_candidates(templates)
         for row, template in zip(rows, templates):
             duration_fields = {'min_duration_seconds', 'max_duration_seconds'}
             self.assertEqual(duration_fields & row.keys(), duration_fields & template.keys())
@@ -124,21 +131,15 @@ class BrollSkillSelectionTest(unittest.TestCase):
             self.assertNotIn('aroll_overlay', row['capability']['uses'])
 
     def test_native_recipe_roles_keep_components_out_of_broll(self):
+        from edit.hd.tools.motion_capabilities import load_profiles
+
         templates = [{'candidate_id': 'video-shotcraft:video-shotcraft/' + role,
                       'native_role': role}
                      for role in ('scene', 'product_promo', 'camera', 'transition', 'rhythm', 'component')]
-        module = SimpleNamespace(SOURCES={'video-shotcraft': ()}, ENTRY='entry', VERSION='1',
-                                 load_template_catalog=lambda *_args, **_kwargs: templates)
-        empty = SimpleNamespace(load_template_catalog=lambda *_args, **_kwargs: [])
-        spec = SimpleNamespace(loader=SimpleNamespace(exec_module=lambda _module: None))
-        with patch.object(selection.importlib.util, 'spec_from_file_location', return_value=spec), \
-             patch.object(selection.importlib.util, 'module_from_spec', side_effect=[module, empty, empty, empty]):
-            rows = selection.motion_native_candidates(ROOT)
+        rows = self._shotcraft_candidates(templates)
         self.assertEqual([row['native_role'] for row in rows], [t['native_role'] for t in templates])
         self.assertEqual([row['role'] for row in rows], ['native', 'native'] + ['component'] * 4)
-        with patch.object(selection, 'motion_native_candidates', return_value=rows), \
-             patch.object(selection, 'talkcraft_candidates', return_value=[]):
-            discovered = selection._discover_native_candidates(ROOT)
+        discovered = selection._discover_native_candidates(ROOT, native_rows=rows, profiles=load_profiles(ROOT))
         self.assertEqual({row['native_role'] for row in discovered if row['skill_id'] == 'video-shotcraft'},
                          {'scene', 'product_promo'})
 
@@ -429,6 +430,12 @@ class BrollSkillSelectionTest(unittest.TestCase):
         self.assertEqual(len([cid for cid in by_id if cid.startswith("overlay:")]), 69 + 300)
         self.assertEqual(sum(row['skill_id'] == 'garden-motion-showreel' and row['role'] == 'native'
                              for row in catalog), 43)
+        animi = [row for row in catalog if row['skill_id'] == 'lemo-animi']
+        self.assertEqual({row['template_id'].split('/')[-1] for row in animi}, {
+            'clay', 'papercraft', 'tin', 'felt', 'cardboard', 'wood', 'crochet', 'fabric',
+        })
+        self.assertEqual(len(animi), 8)
+        self.assertTrue(all(row['role'] == 'native' and row['uses'] == ['broll'] for row in animi))
         self.assertEqual(sum(row['skill_id'] == 'useanimations' and row['role'] == 'aroll_overlay'
                              for row in catalog), 300)
         added = [row for row in catalog if row['skill_id'] in {'barty-motion-graphics', 'bang-motion'}]

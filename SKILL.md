@@ -38,6 +38,6 @@ description: 将用户提供的口播视频和文稿整理、剪辑、制作视�
 
 ## 制作与维护入口
 
-- 能力库和渠道专用说明从[渠道与模板](references/motion-capability-library.md)进入。来源类型、素材身份和真实选型见[B-roll 路由](references/broll-capability-router.md)。同一句口播保留多个合格画法，原生演示用于参考技法。第三方工程沿用其原生实现。
+- 能力库和渠道专用说明从[渠道与模板](references/motion-capability-library.md)进入。整屏定格镜头在清单中选定 Lemo Animi 的原生材质，制作时直接调用[原生动作表和影片渲染入口](references/lemo-animi-integration.md)。用户为本期指定其他渠道时，按本期明确选择执行。来源类型、素材身份和真实选型见[B-roll 路由](references/broll-capability-router.md)。同一句口播保留多个合格画法，原生演示用于参考技法。第三方工程沿用其原生实现。
 - [阶段执行](references/stage-runner.md)规定正式派发、连续制作、故障恢复和交付。默认用不带 `--stage` 的 `run.py run_stage`，返回真实工具动作或所缺输入时处理后继续。仅规划时不创建制作 Job。未经明确要求，仅交付到本项目目录。
 - [局部返修](references/visual-revision-reuse.md)规定同 Job 的镜头与字幕复用，以及新旧交付的记录。返修逐项使用真实选中的原生渠道，必要时重选适合的模板并实际调用。第三方接入、样片和版本维护按[发布合同](references/release-contract.md)执行。

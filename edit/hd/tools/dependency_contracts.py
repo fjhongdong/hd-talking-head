@@ -44,6 +44,7 @@ DEPENDENCY_CONTRACTS = {
     'anidoodle': {"executor": 'reference_adapter', "renderer": 'HTMLCanvas', "output": 'by_composition'},
     'sweety-handdraw-video': {"executor": 'reference_adapter', "renderer": 'HTMLCanvas', "output": 'by_composition'},
     'garden-motion-showreel': {"executor": 'reference_adapter', "renderer": 'HTMLCanvas', "output": 'opaque_video'},
+    'lemo-animi': {"executor": 'reference_adapter', "renderer": 'Python', "output": 'opaque_video'},
     'useanimations': {"executor": 'reference_adapter', "renderer": 'Lottie', "output": 'alpha_video'},
 }
 
@@ -59,6 +60,7 @@ CREATIVE_SKILL_ADAPTERS = {
     'anidoodle': 'anidoodle_native_adapter',
     'sweety-handdraw-video': 'sweety_native_adapter',
     'garden-motion-showreel': 'garden_native_adapter',
+    'lemo-animi': 'lemo_animi_native_adapter',
 }
 
 

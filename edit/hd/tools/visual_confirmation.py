@@ -3347,12 +3347,12 @@ def _validate_native_source_materials(root, proposal, original, segment, cid, br
     project_files = []
     cinecode_loaded = None
     cinecode_input = None
-    if brief.get('dependency_id') == 'garden-motion-showreel':
+    if brief.get('dependency_id') in {'garden-motion-showreel', 'lemo-animi'}:
         result_path = _path(root, brief['result_record_path'])
         if result_path.is_file():
-            from scripts.garden_native_adapter import authored_sources, exact
-            call = _read(exact(root, _read(result_path)['render_call']))
-            project_files = authored_sources(brief, call)
+            adapter = _native_result_adapter(brief['dependency_id'])
+            call = _read(adapter.exact(root, _read(result_path)['render_call']))
+            project_files = adapter.authored_sources(brief, call)
             candidates.extend(item for item in project_files
                               if Path(item['job_path']).suffix.lower() in media | {'.svg', '.avif'})
     elif brief.get('dependency_id') == 'cinecode':
@@ -3692,10 +3692,11 @@ def _validate_authorized_native_inputs(root, proposal, frozen, original, directo
             raise VisualConfirmationError('authorized native input brief identity changed')
         value = json.loads(payload, object_pairs_hook=artifacts._strict_object,
                            parse_constant=artifacts._reject_nonfinite)
-        if segment['bindings'][cid]['dependency_id'] == 'garden-motion-showreel':
-            from scripts.garden_native_adapter import task_source
-            if value.get('task_source') != task_source(frozen, original, segment['segment_id'], cid):
-                raise VisualConfirmationError('execution changed authorized Garden task_source')
+        dependency = segment['bindings'][cid]['dependency_id']
+        if dependency in {'garden-motion-showreel', 'lemo-animi'}:
+            adapter = _native_result_adapter(dependency)
+            if value.get('task_source') != adapter.task_source(frozen, original, segment['segment_id'], cid):
+                raise VisualConfirmationError('execution changed authorized native task_source')
         return value
 
     actual = {segment['segment_id']: segment for segment in director['segments']}

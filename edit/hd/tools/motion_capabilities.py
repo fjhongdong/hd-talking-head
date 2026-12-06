@@ -205,7 +205,7 @@ def _catalog_sources(project: Path, *, previous: tuple | None = None) -> tuple:
         from scripts.cinecode_catalog import CATALOG as CINECODE_CATALOG
         from scripts.motion_native_skill_adapter import SOURCES
         paths = set()
-        source_names = [name for name, _, _ in SOURCES.values()] + ['anidoodle', 'sweety-handdraw-video']
+        source_names = [name for name, _, _ in SOURCES.values()] + ['anidoodle', 'sweety-handdraw-video', 'lemo-animi']
         for name in source_names:
             record_path = project / 'references' / (name + '-native-source.json')
             record = contract_artifacts.read_json_artifact(record_path)
@@ -523,9 +523,11 @@ def _bound_brief(job_dir: Path | None, treatment: Mapping, segment: Mapping,
                 if result['renderer_version'] != segment['bindings'][component]['renderer_version']:
                     raise ValueError('Native motion result renderer differs from the selected binding')
                 call = contract_artifacts.read_json_artifact(module.exact(root, result['render_call']))
-                if brief['dependency_id'] == 'garden-motion-showreel':
+                if brief['dependency_id'] in {'garden-motion-showreel', 'lemo-animi'}:
+                    suffixes = ({'.py'} if brief['dependency_id'] == 'lemo-animi' else
+                                {'.html', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.svg'})
                     sources = [f for f in module.authored_sources(brief, call)
-                               if Path(f['job_path']).suffix.lower() in {'.html', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.svg'}]
+                               if Path(f['job_path']).suffix.lower() in suffixes]
                 else:
                     sources = [f for f in call['project_files'] if Path(f['job_path']).suffix in ({'.ts', '.tsx'} if brief['dependency_id'] == 'video-shotcraft' else ({'.ts', '.js', '.html', '.json', '.svg', '.py'} if brief['dependency_id'] in {'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'} else {'.html'}))]
                 if brief['dependency_id'] == 'mg-styles-15' and brief['template_id'] == '3d-render':

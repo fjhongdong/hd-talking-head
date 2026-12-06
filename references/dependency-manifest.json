@@ -2499,6 +2499,65 @@
         "equals": "sweety-handdraw-video",
         "required_level": "bound"
       }
+    },
+    {
+      "id": "lemo-animi-source",
+      "kind": "project_path",
+      "required": false,
+      "stages": [
+        "visual-direction",
+        "visual-canary",
+        "visual-assets"
+      ],
+      "target": "vendor/lemo-animi",
+      "path_type": "directory",
+      "entrypoints": [
+        "LICENSE",
+        "plugin/skills/lemo-animi/SKILL.md",
+        "plugin/skills/lemo-animi/scripts/film_template.py"
+      ],
+      "required_level": "installed"
+    },
+    {
+      "id": "lemo-animi",
+      "kind": "project_path",
+      "required": false,
+      "stages": [
+        "visual-canary",
+        "visual-assets"
+      ],
+      "target": ".",
+      "path_type": "directory",
+      "entrypoints": [
+        "scripts/lemo_animi_native_adapter.py",
+        "scripts/lemo_animi_native_runtime.py",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py"
+      ],
+      "binding_probes": [
+        {
+          "entrypoint": "scripts/lemo_animi_native_adapter.py",
+          "producer_version": "1.0.0",
+          "adapter_identity": {
+            "adapter_type": "ReferenceProcessAdapter",
+            "approved_executor": "reference_adapter",
+            "primary_renderer": "Python"
+          },
+          "command": [
+            "{python}",
+            "{dependency_root}/scripts/lemo_animi_native_adapter.py",
+            "--probe",
+            "--project-root",
+            "{project_root}"
+          ],
+          "timeout_seconds": 30
+        }
+      ],
+      "selection": {
+        "component_kind": "code_generated",
+        "binding_field": "dependency_id",
+        "equals": "lemo-animi",
+        "required_level": "bound"
+      }
     }
   ],
   "preparation": [
@@ -2831,7 +2890,8 @@
     "video-shotcraft",
     "bb-video",
     "anidoodle",
-    "sweety-handdraw-video"
+    "sweety-handdraw-video",
+    "lemo-animi"
   ],
   "dynamic_checks": [
     {

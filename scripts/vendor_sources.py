@@ -37,9 +37,10 @@ def source_entries(package: Path) -> list[dict]:
         }
         for row in index["repositories"]
     }
-    talkcraft = json.loads((package / "references/talkcraft-native-source.json").read_text(encoding="utf-8"))
-    path = talkcraft["source_root"]
-    entries[path] = {"path": path, "installed_commit": talkcraft["commit"], "repository": talkcraft["repository"]}
+    for name in ("talkcraft", "lemo-animi"):
+        source = json.loads((package / f"references/{name}-native-source.json").read_text(encoding="utf-8"))
+        path = source["source_root"]
+        entries[path] = {"path": path, "installed_commit": source["commit"], "repository": source["repository"]}
     for directory in sorted((package / "vendor").iterdir()):
         if directory.is_dir() and not directory.name.startswith("."):
             path = directory.relative_to(package).as_posix()

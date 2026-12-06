@@ -1,0 +1,341 @@
+{
+  "schema_version": 1,
+  "channel": "lemo-animi",
+  "repository_commit": "13f11846500b184ff53aaaa2023b723b01ea6f3e",
+  "counting_rule": "Eight original material style packs from the pinned upstream Skill, counted once under one channel.",
+  "native_paths": [
+    {
+      "candidate_id": "lemo-animi:lemo-animi/clay",
+      "template_id": "lemo-animi/clay",
+      "native_style_id": "clay",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "黏土定格",
+      "summary": "Oil-clay characters and sets with big squash-and-stretch faces; the funniest of the lot",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/clay/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Comedy, little farces",
+        "Anthropomorphic animals",
+        "Everyday family life",
+        "A character learning one thing, succeeding on the third try"
+      ],
+      "native_limitations": [
+        "Horror, realistic serious subjects",
+        "Big crowd scenes",
+        "Grand landscapes",
+        "Stories set mostly in the dark or at night"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/papercraft",
+      "template_id": "lemo-animi/papercraft",
+      "native_style_id": "papercraft",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "纸艺立体定格",
+      "summary": "Cut, scored and folded card in layered lightbox scenes, backlit and glowing, quiet and dreamy",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/papercraft/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Fairy tales, bedtime stories",
+        "Journeys, encounters",
+        "Quiet, magical night scenes",
+        "A small character in frame with something huge"
+      ],
+      "native_limitations": [
+        "Fast slapstick comedy",
+        "Scenes that need to orbit the character or see it from behind",
+        "Stories needing lots of soft materials (cloth, fur, water) that deform delicately"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/tin",
+      "template_id": "lemo-animi/tin",
+      "native_style_id": "tin",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "铁皮玩具定格",
+      "summary": "Printed tin wind-up toys from another age, moving in little jerks: wound up they live, run down they stop",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/tin/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Circus, performances, contests",
+        "Machines, clocks, daily routines",
+        "Stories of running down, stopping, and being wound up again",
+        "Retro, nostalgia"
+      ],
+      "native_limitations": [
+        "Subtle facial acting (faces are printed and cannot deform)",
+        "Scenes needing fluid, soft movement (tumbling, running, hugging)",
+        "Outdoor nature, water and weather",
+        "Horror, realistic serious subjects"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/felt",
+      "template_id": "lemo-animi/felt",
+      "native_style_id": "felt",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "羊毛毡定格",
+      "summary": "Needle-felted animals in the snow: fuzzy, quiet and warm, one warm lamp in a cold blue night",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/felt/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Cosy, quiet little stories",
+        "Winter, holidays, night",
+        "Giving gifts, waiting for someone to come home, caring for others",
+        "Bedtime stories"
+      ],
+      "native_limitations": [
+        "Fast slapstick, comedy with big squash-and-stretch",
+        "Harsh daylight, busy high-saturation scenes",
+        "Hard, shiny materials (metal, glass, water) in the lead",
+        "Lots of smoke and translucent effects"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/cardboard",
+      "template_id": "lemo-animi/cardboard",
+      "native_style_id": "cardboard",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "纸板箱定格",
+      "summary": "A kid's imagined world built from shipping boxes, tape and markers, a little crooked and played completely straight",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/cardboard/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Comedy shorts, deadpan little adventures",
+        "Children's imagination, toys, crafts",
+        "Inventing, building things, DIY",
+        "Failing, then fixing it"
+      ],
+      "native_limitations": [
+        "Lyrical, dreamy, beautiful subjects",
+        "Nature scenery, realistic animals",
+        "Scenes needing delicate soft materials (cloth, water, fur)"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/wood",
+      "template_id": "lemo-animi/wood",
+      "native_style_id": "wood",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "木偶定格",
+      "summary": "Varnished, jointed wooden puppets coming to life one joint at a time under an oil lamp late at night",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/wood/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Objects and toys coming to life",
+        "Quiet warmth, loneliness and companionship",
+        "Makers, craft, stories of creation",
+        "Small night-time adventures"
+      ],
+      "native_limitations": [
+        "Sunny outdoors, busy crowd scenes",
+        "Comedy needing soft deformation and exaggerated expressions",
+        "Soft things such as water, fire or cloth in the lead"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/crochet",
+      "template_id": "lemo-animi/crochet",
+      "native_style_id": "crochet",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "钩织玩偶定格",
+      "summary": "Yarn dolls and a whole small world hooked stitch by stitch: candy colours, busy, everything gently moving",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/crochet/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Lively little adventures, treasure hunts",
+        "Small creatures of the seabed, gardens, ponds",
+        "Making friends, a band of companions",
+        "Bright stories for young children"
+      ],
+      "native_limitations": [
+        "Dark, tense or scary subjects",
+        "Stories needing crisp, hard-edged action (fights, machines)",
+        "Realistic water, fire, smoke",
+        "Large-scale extreme-wide shots"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    },
+    {
+      "candidate_id": "lemo-animi:lemo-animi/fabric",
+      "template_id": "lemo-animi/fabric",
+      "native_style_id": "fabric",
+      "native_template_group": "style",
+      "native_role": "scene",
+      "title": "布偶拼布定格",
+      "summary": "Rag dolls and countryside sewn from floral cloth, buttons and stitches; a walk in warm sun, soft and homely",
+      "uses": [
+        "broll"
+      ],
+      "min_duration_seconds": 1,
+      "native_source": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/STYLE.md",
+      "style_config": "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/style.json",
+      "skill_path": "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+      "native_instructions": [
+        "vendor/lemo-animi/plugin/skills/lemo-animi/SKILL.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/directing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/references/compositing.md",
+        "vendor/lemo-animi/plugin/skills/lemo-animi/styles/fabric/STYLE.md"
+      ],
+      "native_runtime": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/animi.py",
+      "native_starter": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/init_film.py",
+      "render_script": "vendor/lemo-animi/plugin/skills/lemo-animi/scripts/film_template.py",
+      "native_subjects": [
+        "Stories of setting out, travelling, looking for something",
+        "Farms, countryside, the four seasons",
+        "A band of companions moving in a line",
+        "Gentle coming-of-age stories"
+      ],
+      "native_limitations": [
+        "Night scenes, dark tones, tense thrilling subjects",
+        "Cities, technology, machinery",
+        "Fast fights, comedy with big deformation",
+        "Stories set entirely in one small room (wastes the fields)"
+      ],
+      "limitations": [
+        "The native style is a complete authored stop-motion workflow; each scene uses its approved speech and original task-specific assets.",
+        "This integration provides silent portrait full-frame B-roll at the parent clock; source images and video generation must follow the approved generation scope.",
+        "The upstream CC BY-NC 4.0 licence and its Additional Permission for Individual Creators govern use and require film attribution."
+      ]
+    }
+  ]
+}
