@@ -28,13 +28,16 @@ export type SubtitleCue = {
   words: SubtitleWord[];
   emphasis: SubtitleEmphasis | null;
   long_keyword: boolean;
-  bottom: number;
   // Emitted by Python only after verification of this frozen native completion.
   native_caption?: NativeCaptionSource;
-} & ({placement: 'standard'} | {placement: 'above_avatar'; width: number});
+} & (
+  | {placement: 'standard'; bottom: number}
+  | {placement: 'reserved'; width: number; bottom: number}
+  | {placement: 'beside_avatar'; width: number; center_y: number}
+);
 
 export type SubtitleInput = {
-  schema_version: 2;
+  schema_version: 3;
   canvas: {width: number; height: number; fps: number; frames: number};
   cues: SubtitleCue[];
 };

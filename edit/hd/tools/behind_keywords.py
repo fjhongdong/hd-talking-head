@@ -20,9 +20,11 @@ FPS, WIDTH, HEIGHT = segment_render.FPS, segment_render.WIDTH, segment_render.HE
 _MATTE_WIDTH, _MATTE_HEIGHT = 432, 768
 _MATTE_SCRIPT = PACKAGE_ROOT / "scripts/render_person_matte.swift"
 _DISPLAY_FONT = PACKAGE_ROOT / "vendor/adu-motion-video/assets/fonts/NotoSansSC.ttf"
+_HOLD_FRAMES = round(2.4 * FPS)
 _NON_KEYWORDS = frozenset({"还有", "哪个", "这个", "那个", "现在", "已经", "就是", "然后", "可以", "需要", "怎么", "为什么"})
 _QUANTITY = re.compile(r"(?<![零〇一二两三四五六七八九十百千万亿\d])"
                        r"[零〇一二两三四五六七八九十百千万亿\d]+(?:小时|分钟|个月|次|遍|天|秒|件|份|年|倍)")
+_NEGATED_ACTION = re.compile(r"^[\u3400-\u9fff]不[上到下完动开住起过清懂进了]")
 
 
 class BehindKeywordsError(RuntimeError):
@@ -50,6 +52,10 @@ def _short_keyword(text: str) -> str | None:
     from .subtitles_v2 import _chinese_word_phrases
 
     quantities = [match.group() for match in _QUANTITY.finditer(text)]
+    # A short potential complement needs the verb that precedes it to carry meaning.
+    action = _NEGATED_ACTION.match(text)
+    if action:
+        return action.group()
     words = _chinese_word_phrases(text)
     candidates = [word for word in (*quantities, *words)
                   if 2 <= len(word) <= 3 and word.isalnum() and word not in _NON_KEYWORDS]
@@ -59,7 +65,7 @@ def _short_keyword(text: str) -> str | None:
 def keyword_windows(visual_plan: dict, subtitle_plan: dict) -> dict[str, list[Keyword]]:
     segments = {segment["segment_id"]: segment for segment in visual_plan["segments"]}
     spoken = {cue["cue_id"]: cue for cue in subtitle_plan["renderer_input"]["cues"]}
-    windows: dict[str, list[Keyword]] = {}
+    anchors: dict[str, list[tuple[int, Keyword]]] = {}
     for cue in subtitle_plan["render_plan"]["cues"]:
         if not cue["emphasis_words"]:
             continue
@@ -76,15 +82,23 @@ def keyword_windows(visual_plan: dict, subtitle_plan: dict) -> dict[str, list[Ke
         left = native_cue["emphasis"]["text_start"] + len(original[:offset_start].encode("utf-16-le")) // 2
         right = left + len(short.encode("utf-16-le")) // 2
         words = [word for word in native_cue["words"] if word["text_start"] < right and word["text_end"] > left]
-        # Use the spoken short word inside the caption's active emphasis.
         offset = round(float(segment["start"]) * FPS)
-        start = max(offset, math.ceil(float(words[0]["start"]) * FPS - 1e-7))
-        end = min(round(float(segment["end"]) * FPS), math.ceil(float(cue["end"]) * FPS), start + 33,
-                  max(start + 20, math.ceil(float(words[-1]["end"]) * FPS) + 6))
-        if start < end:
-            windows.setdefault(cue["segment_id"], []).append(
-                Keyword(short, start - offset, end - offset)
-            )
+        cue_start = max(0, math.ceil(float(cue["start"]) * FPS - 1e-7) - offset)
+        word_start = math.ceil(float(words[0]["start"]) * FPS - 1e-7) - offset
+        word_end = math.ceil(float(words[-1]["end"]) * FPS - 1e-7) - offset
+        anchors.setdefault(cue["segment_id"], []).append((cue_start, Keyword(short, word_start, word_end)))
+
+    windows: dict[str, list[Keyword]] = {}
+    for segment_id, entries in anchors.items():
+        segment = segments[segment_id]
+        length = round(float(segment["end"]) * FPS) - round(float(segment["start"]) * FPS)
+        limits = [cue_start for cue_start, _ in entries[1:]] + [length]
+        for (cue_start, word), limit in zip(entries, limits, strict=True):
+            # Give the word about 2.4 seconds. Near a cut, start in the same spoken phrase.
+            start = max(cue_start, min(word.start, limit - _HOLD_FRAMES))
+            end = min(limit, max(start + _HOLD_FRAMES, word.end + 3))
+            if start < end:
+                windows.setdefault(segment_id, []).append(Keyword(word.text, start, end))
     return windows
 
 
@@ -137,17 +151,93 @@ def _phrase_ink(text: str) -> Image.Image:
     return ink.crop(ink.getbbox())
 
 
-def _spaced_ink(glyphs: list[Image.Image], wide_gap_after: int) -> tuple[Image.Image, list[tuple[int, int]]]:
-    gaps = [340 if index == wide_gap_after else 24 for index in range(len(glyphs) - 1)]
-    ink = Image.new("L", (sum(glyph.width for glyph in glyphs) + sum(gaps),
-                          max(glyph.height for glyph in glyphs)))
+def _spaced_ink(glyphs: list[Image.Image], split: int, width: int) -> tuple[Image.Image, list[tuple[int, int]]]:
+    tracking = 20
+    broad_gap = width - sum(glyph.width for glyph in glyphs) - tracking * (len(glyphs) - 2)
+    gaps = [broad_gap if index + 1 == split else tracking for index in range(len(glyphs) - 1)]
+    ink = Image.new("L", (width, max(glyph.height for glyph in glyphs)))
     columns = []
     x = 0
     for glyph, gap in zip(glyphs, (*gaps, 0)):
         ink.paste(glyph, (x, (ink.height - glyph.height) // 2))
         columns.append((x, x + glyph.width))
         x += glyph.width + gap
+    left_end = columns[split - 1][1]
+    right_start = columns[split][0]
+    left_group = ink.crop((0, 0, left_end, ink.height))
+    right_group = ink.crop((right_start, 0, width, ink.height))
+    ink.paste(_inward_perspective(left_group, left=True), (0, 0))
+    ink.paste(_inward_perspective(right_group, left=False), (right_start, 0))
     return ink, columns
+
+
+def _inward_perspective(glyph: Image.Image, left: bool) -> Image.Image:
+    """Tilt one side of the title toward the center before applying the person matte."""
+    width, height = glyph.size
+    inset = round(height * 0.165)
+    target = ([(0, 0), (width, inset), (width, height - inset), (0, height)] if left
+              else [(0, inset), (width, 0), (width, height), (0, height - inset)])
+    source = [(0, 0), (width, 0), (width, height), (0, height)]
+    matrix, values = [], []
+    for (x, y), (u, v) in zip(target, source):
+        matrix.extend(((x, y, 1, 0, 0, 0, -u * x, -u * y),
+                       (0, 0, 0, x, y, 1, -v * x, -v * y)))
+        values.extend((u, v))
+    coefficients = np.linalg.solve(np.asarray(matrix), np.asarray(values))
+    return glyph.transform(glyph.size, Image.Transform.PERSPECTIVE, coefficients,
+                           Image.Resampling.BICUBIC)
+
+
+def _fit_perspective_pair(
+    originals: list[Image.Image], crown: int, free: np.ndarray,
+    person: np.ndarray, boards: np.ndarray, factor: int,
+) -> tuple[Image.Image, int, int] | None:
+    """Fit each character against its own side of the moving silhouette."""
+    max_width = max(glyph.width for glyph in originals)
+    max_height = max(glyph.height for glyph in originals)
+    placements = []
+    for index, original in enumerate(originals):
+        left = index == 0
+        best = None
+        for width_ratio, height_ratio in ((.30, .27), (.25, .29), (.20, .315), (.165, .323)):
+            glyph_width = round(WIDTH * width_ratio * original.width / max_width / factor) * factor
+            glyph_height = round(HEIGHT * height_ratio * original.height / max_height / factor) * factor
+            glyph = _inward_perspective(
+                original.resize((glyph_width, glyph_height), Image.Resampling.LANCZOS), left=left
+            )
+            w, h = glyph.width // factor, glyph.height // factor
+            ink = np.asarray(glyph.resize((w, h), Image.Resampling.BILINEAR), dtype=np.float32)
+            ink_total = max(1, ink.sum())
+            inner_width = max(1, round(w * .45))
+            inner = slice(w - inner_width, w) if left else slice(0, inner_width)
+            inner_total = max(1, ink[:, inner].sum())
+            for margin in (5, 9, 13):
+                x = margin if left else free.shape[1] - margin - w
+                for center_y in range(crown + 255, min(crown + 465, 1160), factor * 5):
+                    y = max(48, center_y - glyph.height // 2) // factor
+                    area = np.s_[y:y + h, x:x + w]
+                    shown = ink * free[area]
+                    visible = shown.sum() / ink_total
+                    inner_visible = shown[:, inner].sum() / inner_total
+                    overlap = (ink * person[area]).sum() / ink_total
+                    collision = (ink * boards[area]).sum() / ink_total
+                    score = (visible + .85 * inner_visible + .16 * width_ratio / .30
+                             + .13 * min(1, overlap / .18) - 6 * collision
+                             - .06 * abs(center_y - (crown + 335)) / 100 - .004 * (margin - 5))
+                    if best is None or score > best[0]:
+                        best = (score, glyph, x * factor, y * factor)
+        if best is None:
+            return None
+        placements.append(best[1:])
+
+    x = min(glyph_x for _, glyph_x, _ in placements)
+    y = min(top for _, _, top in placements)
+    right = max(glyph_x + glyph.width for glyph, glyph_x, _ in placements)
+    bottom = max(top + glyph.height for glyph, _, top in placements)
+    ink = Image.new("L", (right - x, bottom - y))
+    for glyph, glyph_x, top in placements:
+        ink.paste(glyph, (glyph_x - x, top - y))
+    return ink, x, y
 
 
 def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels) -> tuple[Image.Image, int, int] | None:
@@ -156,8 +246,14 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels) -> tuple
     width, height = WIDTH // factor, HEIGHT // factor
     midpoint = (key.start + key.end - 1) // 2
     middle = mattes[midpoint]
-    silhouette = ImageChops.lighter(middle, ImageChops.lighter(mattes[key.start], mattes[key.end - 1]))
-    person = np.asarray(silhouette.resize((width, height), Image.Resampling.BILINEAR), dtype=np.float32) / 255
+    samples = {
+        key.start + round(index * (key.end - key.start - 1) / 6) for index in range(7)
+    }
+    silhouettes = np.stack([
+        np.asarray(mattes[index].resize((width, height), Image.Resampling.BILINEAR), dtype=np.float32)
+        for index in sorted(samples)
+    ])
+    person = (0.65 * np.median(silhouettes, axis=0) + 0.35 * silhouettes.max(axis=0)) / 255
     core = middle.point(lambda value: 255 if value >= 160 else 0).getbbox()
     crown = 300 if core is None else round(core[1] * HEIGHT / middle.height)
     front = Image.new("L", (width, height))
@@ -169,28 +265,45 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels) -> tuple
                             (panel.y + panel.height + 25) // factor), fill=255)
     boards = np.asarray(front, dtype=np.float32) / 255
     free = (1 - person) * (1 - boards)
-    phrase = _phrase_ink(key.text)
-    count = len(key.text)
-    options = [(phrase, [(round(i * phrase.width / count), round((i + 1) * phrase.width / count))
-                         for i in range(count)])]
-    if count == 3:
-        glyphs = [_phrase_ink(character) for character in key.text]
-        options.extend(_spaced_ink(glyphs, gap) for gap in (0, 1))
+    originals = [_phrase_ink(character) for character in key.text]
+    two_chinese = len(key.text) == 2 and all("\u3400" <= char <= "\u9fff" for char in key.text)
+    if two_chinese:
+        placement = _fit_perspective_pair(originals, crown, free, person, boards, factor)
+    else:
+        placement = _fit_group(originals, crown, free, person, boards, factor)
+    if placement is None:
+        return None
+    shaped, x, y = placement
+    title = Image.new("RGBA", shaped.size, (255, 255, 255, 255))
+    title.putalpha(shaped)
+    return title, x, y
+
+
+def _fit_group(
+    originals: list[Image.Image], crown: int, free: np.ndarray,
+    person: np.ndarray, boards: np.ndarray, factor: int,
+) -> tuple[Image.Image, int, int] | None:
+    width = free.shape[1]
+    letter_height = round(HEIGHT * .255)
+    scale_y = letter_height / max(glyph.height for glyph in originals)
+    condensed = .60 if len(originals) == 2 else .50
     best = None
-    for shaped, columns in options:
-        for width_ratio in (.96, .92, .86):
-            scale = min(WIDTH * width_ratio / shaped.width, HEIGHT * .245 / shaped.height)
-            title_size = (round(shaped.width * scale), round(shaped.height * scale))
-            ink_width, ink_height = (math.ceil(dimension / factor) for dimension in title_size)
+    for title_width in (WIDTH - 40, WIDTH - 84):
+        scale_x = min(scale_y * condensed, (title_width - 150) / sum(glyph.width for glyph in originals))
+        glyphs = [glyph.resize((round(glyph.width * scale_x), round(glyph.height * scale_y)),
+                               Image.Resampling.LANCZOS) for glyph in originals]
+        for split in range(1, len(glyphs)):
+            shaped, columns = _spaced_ink(glyphs, split, title_width)
+            ink_width, ink_height = (math.ceil(dimension / factor) for dimension in shaped.size)
             ink = np.asarray(shaped.resize((ink_width, ink_height), Image.Resampling.BILINEAR), dtype=np.float32)
             ink_total = ink.sum()
             ranges = [slice(round(left * ink_width / shaped.width), round(right * ink_width / shaped.width))
                       for left, right in columns]
             letter_totals = [max(1, ink[:, column].sum()) for column in ranges]
-            last_y = min(1240 - title_size[1], crown + 465) // factor
-            positions = range(max(48, crown + 55) // factor, last_y + 1, 7)
+            last_y = min(1320 - shaped.height, crown + 465) // factor
+            positions = range(max(48, crown + 65) // factor, last_y + 1, 5)
             for y in positions:
-                center_y = y * factor + title_size[1] / 2
+                center_y = y * factor + shaped.height / 2
                 for x in range(16 // factor, width - ink_width - 16 // factor + 1, 3):
                     area = np.s_[y:y + ink_height, x:x + ink_width]
                     shown = ink * free[area]
@@ -199,19 +312,14 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels) -> tuple
                     collision = (ink * boards[area]).sum() / ink_total
                     letter_readability = min(shown[:, column].sum() / total
                                              for column, total in zip(ranges, letter_totals))
-                    center_x = x * factor + title_size[0] / 2
-                    pose_shift = abs(center_y - (crown + 385)) / 440 + abs(center_x - WIDTH / 2) / WIDTH
-                    depth = min(1, overlap / .28)
-                    score = (2.1 * visible + 1.45 * letter_readability + 1.05 * depth + 2.4 * width_ratio
-                             - 4.5 * collision - pose_shift)
+                    center_x = x * factor + shaped.width / 2
+                    pose_shift = abs(center_y - (crown + 385)) / 540 + abs(center_x - WIDTH / 2) / WIDTH
+                    depth = min(1, overlap / .24)
+                    score = (1.8 * visible + 2.0 * letter_readability + 0.55 * depth
+                             + 2.4 * shaped.width / WIDTH - 8 * collision - pose_shift)
                     if best is None or score > best[0]:
-                        best = (score, shaped, title_size, x * factor, y * factor)
-    if best is None:
-        return None
-    _, shaped, title_size, x, y = best
-    title = Image.new("RGBA", title_size, (255, 255, 255, 255))
-    title.putalpha(shaped.resize(title_size, Image.Resampling.LANCZOS))
-    return title, x, y
+                        best = (score, shaped, x * factor, y * factor)
+    return best[1:] if best is not None else None
 
 
 def _lettering_frames(keys: list[Keyword], mattes: dict[int, Image.Image], frames: int, panels):
@@ -235,7 +343,7 @@ def _lettering_frames(keys: list[Keyword], mattes: dict[int, Image.Image], frame
             mask = mattes[frame].point(person_opacity).resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR)
             outside_person = ImageChops.invert(mask.crop((x, top, x + title.width, top + title.height)))
             alpha = ImageChops.multiply(title_alpha, outside_person)
-            opacity = min(1 - .32 * travel, (key.end - frame) / 5)
+            opacity = min(1 - .32 * travel, (key.end - frame) / 4)
             title.putalpha(alpha.point(lambda value: round(value * opacity)))
             layer = Image.new("RGBA", (WIDTH, HEIGHT))
             layer.paste(title, (x, top))

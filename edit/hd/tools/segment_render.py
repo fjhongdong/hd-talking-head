@@ -36,7 +36,7 @@ FPS = 24
 WIDTH = 1080
 HEIGHT = 1920
 SOFT_SAFE_BOTTOM = 1700
-RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v14-overlay-interior-spacing"
+RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v15-beveled-overlay-panels"
 _PANEL_PADDING_X = 36
 _PANEL_PADDING_Y = 26
 _PANEL_CONTENT_SCALE = 0.92
@@ -122,6 +122,7 @@ class _OverlayPanel:
     start: int
     end: int
     window_end: int
+    anchored: bool = False
 
 
 def overlay_group_target() -> dict[str, int]:
@@ -735,41 +736,174 @@ def _automatic_overlay_layouts(
         end = max(by_frame) + 1
         window_end = max(artifact.render_window["end_frame"] for artifact, *_ in group)
         panels.append(_OverlayPanel(board_x, board_y, board_right - board_x, board_bottom - board_y,
-                                    start, end, window_end))
+                                    start, end, window_end, anchored=has_target_pin))
     return placements, tuple(panels)
+
+
+_PANEL_MARGIN = 48
+_PANEL_SHADOW_BLEED = 43
+
+
+def _panel_bleed(panel: _OverlayPanel) -> tuple[int, int, int, int]:
+    room = (panel.x, panel.y, WIDTH - panel.x - panel.width, HEIGHT - panel.y - panel.height)
+    return tuple(max(0, min(_PANEL_SHADOW_BLEED, edge)) for edge in room)
+
+
+def _panel_progress(frame: str, duration: int) -> str:
+    start = min(4, duration // 8)
+    hold = min(6, duration // 8)
+    return f"clip((({frame})-{start})/{max(1, duration-start-hold)},0,1)"
+
+
+def _panel_near_edge(progress: str) -> str:
+    # Right edge forward, through level, left edge forward, then ease towards level.
+    return f"cos(1.56*PI*({progress})-0.28)"
+
+
+def _panel_surface_shader(panel: _OverlayPanel, left: int, top: int) -> str:
+    w, h = panel.width, panel.height
+    radius = max(0, min(round(.082 * w), round(.204 * h), (min(w, h) - 1) // 2))
+    center_x = left + w / 2 - .5
+    center_y = top + h / 2 - .5
+
+    def edge(offset_x: float = 0, offset_y: float = 0) -> str:
+        dx = f"(abs(X-{center_x+offset_x:.3f})-{w / 2 - radius:.3f})"
+        dy = f"(abs(Y-{center_y+offset_y:.3f})-{h / 2 - radius:.3f})"
+        return (f"pow(pow(max(0,{dx}),2.18)+pow(max(0,{dy}),2.18),1/2.18)"
+                f"+min(0,max({dx},{dy}))-{radius}")
+
+    phases = "if(eq(N,0),0,if(eq(N,1),1,-1))"
+    face = "clip(0.52-ld(2),0,1)"
+    upper_beam = f"exp(-0.5*pow((ld(0)-0.50-0.38*({phases}))/0.207,2))"
+    lower_beam = f"exp(-0.5*pow((ld(0)-0.53+0.28*({phases}))/0.19,2))"
+    rim = "exp(-0.5*pow((ld(2)+1.65)/1.07,2))"
+    bevel = "exp(-0.5*pow((ld(2)+3.8)/1.85,2))"
+    top_edge = "lt(ld(1),0.5)*ld(4)"
+    bottom_edge = "gte(ld(1),0.5)*ld(4)"
+    falloff = "clip(min(min(X,W-1-X),min(Y,H-1-Y))/4,0,1)"
+    cast = f"0.163/(1+exp(2*({edge(2.6, 15.5)})/16.0))"
+    contact = f"0.180/(1+exp(2*({edge(1.45, 4.5)})/3.7))"
+    # Store the matte, reflection, contact and soft shadow as separate contributions.
+    terms = (
+        f"st(0,clip((X-{left})/{w},0,1))",
+        f"st(1,clip((Y-{top})/{h},0,1))",
+        f"st(2,{edge()})",
+        f"st(3,{face})",
+        f"st(4,clip((abs(Y-{center_y:.3f})-{h / 2:.3f}"
+        f"-abs(X-{center_x:.3f})+{w / 2:.3f}+10)/20,0,1))",
+        f"st(5,ld(3)*({rim}*({top_edge}*(0.119+0.225*{upper_beam})"
+        f"+{bottom_edge}*(0.085+0.154*{lower_beam})+0.039*(1-ld(4)))"
+        f"+{bevel}*({top_edge}*(0.019+0.043*{upper_beam})"
+        f"+{bottom_edge}*(0.024+0.034*{lower_beam}))))",
+        f"st(6,0.57*clip(0.5-({edge(1.6, 3.05)}),0,1)*(1-ld(3)))",
+        f"st(7,({cast}+{contact}*(1-{cast}))*(1-0.72*ld(3))*(1-ld(6))*{falloff})",
+        "st(8,(0.449+0.023*ld(1))*ld(3)*(1-ld(5)))",
+        "st(9,ld(8)+ld(5)+(ld(6)+ld(7))*(1-ld(8)-ld(5)))",
+    )
+    prefix = ";".join(terms) + ";"
+    channels = []
+    for channel, matte, lit, wall in (("r", 42, 221, 39), ("g", 41, 223, 39), ("b", 48, 230, 45)):
+        color = (f"(({matte}-8.3*ld(1))*ld(8)+{lit}*ld(5)"
+                 f"+({wall}*ld(6)+11*ld(7))*(1-ld(8)-ld(5)))/max(0.001,ld(9))")
+        channels.append(f"{channel}='{prefix}{color}'")
+    channels.append(f"a='{prefix}255*ld(9)'")
+    return ":".join(channels)
 
 
 def _overlay_panel_filters(panel: _OverlayPanel, canvas_index: int) -> tuple[str, str]:
     duration = panel.end - panel.start
-    radius = min(28, (panel.width - 1) // 2, (panel.height - 1) // 2)
-    edge = (
-        f"{radius}-hypot(max(0,{radius}-min(X,W-1-X)),"
-        f"max(0,{radius}-min(Y,H-1-Y)))"
-    )
-    # Render the rounded surface once, then animate the shared plate in alpha.
-    rim = f"28*clip(2-({edge}),0,1)"
-    alpha = f"st(0,{edge});clip(ld(0)+0.5,0,1)*(110+20*Y/H+24*lt(ld(0),2))"
-    enter = min(8, (duration - 1) // 2)
-    entrance = ""
-    age = f"(t-{panel.start / FPS:.9f})"
-    sway_x = min(12, panel.x, WIDTH - panel.x - panel.width)
-    sway_y = max(0, min(7, panel.y, SOFT_SAFE_BOTTOM - panel.y - panel.height))
-    x = f"{panel.x}+{sway_x}*sin(2*PI*{age}/2.1)"
-    y = f"{panel.y}+{sway_y}*sin(2*PI*{age}/2.7)"
-    if enter:
-        entrance = f"fade=t=in:s=0:n={enter}:alpha=1,"
-        rise = max(0, min(18, SOFT_SAFE_BOTTOM - panel.y - panel.height - sway_y))
-        y += f"+{rise}*pow(max(0,1-(t*{FPS}-{panel.start})/{enter}),3)"
+    left, top, right, bottom = _panel_bleed(panel)
+    width, height = panel.width + left + right, panel.height + top + bottom
     label = f"aroll_panel_{canvas_index}"
+    surface = (f"color=c=black:s={width}x{height}:r={FPS},format=gbrap,"
+               f"trim=end_frame={1 if panel.anchored else 3},"
+               f"geq={_panel_surface_shader(panel, left, top)}")
+    hold = f"loop=loop=-1:size=1:start=0,trim=end_frame={duration},setpts=N/({FPS}*TB)"
+    if panel.anchored:
+        surface += f",{hold}"
+    else:
+        # Interpolate the rim lighting in sync with the turn while keeping the neutral rim at mid-swing.
+        names = ("center", "right", "left")
+        branches = "".join(f"[{label}_{name}]" for name in names)
+        states = ";".join(f"[{label}_{name}]trim=start_frame={i}:end_frame={i+1},"
+                          f"setpts=PTS-STARTPTS,{hold}[{label}_{name}_hold]"
+                          for i, name in enumerate(names))
+        depth = _panel_near_edge(_panel_progress("N-1", duration))
+
+        def light(mix: str) -> str:
+            return f"if(eq(ld(0),N),0,st(1,max(0,{mix}));st(0,N));A+(B-A)*ld(1)"
+
+        surface += (
+            f",split=3{branches};{states};"
+            f"[{label}_center_hold][{label}_right_hold]blend=all_expr='{light(depth)}':shortest=1[{label}_lit];"
+            f"[{label}_lit][{label}_left_hold]blend=all_expr='{light('-'+depth)}':shortest=1"
+        )
     return (
-        f"color=c=white:s={panel.width}x{panel.height}:r={FPS},format=gbrap,trim=end_frame=1,"
-        f"geq=r='34-12*Y/H+{rim}':g='32-12*Y/H+{rim}':b='42-13*Y/H+{rim}':a='{alpha}',"
-        f"loop=loop=-1:size=1:start=0,trim=end_frame={duration},setpts=N/({FPS}*TB),"
-        f"format=rgba,{entrance}setpts=PTS+{panel.start}/({FPS}*TB)[{label}]",
-        f"[canvas_{canvas_index}][{label}]overlay=x='{x}':y='{y}':"
+        f"{surface},format=rgba,setpts=PTS+{panel.start}/({FPS}*TB)[{label}]",
+        f"[canvas_{canvas_index}][{label}]overlay={panel.x-left}:{panel.y-top}:"
         f"eof_action=pass:format=rgb:alpha=straight:"
         f"enable='between(n,{panel.start},{panel.end - 1})'[canvas_{canvas_index + 1}]",
     )
+
+
+def _panel_projection(panel: _OverlayPanel, margin: int) -> str:
+    w, h = panel.width, panel.height
+    width, height = w + 2 * margin, h + 2 * margin
+    center_x, center_y = width / 2, height / 2
+    progress = _panel_progress("on", panel.end - panel.start)
+    wave = _panel_near_edge(progress)
+    vertical_room = max(0, min(panel.y, HEIGHT - panel.y - h))
+    horizontal_room = max(0, min(panel.x, WIDTH - panel.x - w))
+    arch = f"sin(PI*({progress}))"
+    roll = min(.0085, vertical_room / max(w, 1))
+    drift = f"{min(11, horizontal_room)}*(0.45-({progress}))"
+    lift = f"{min(9, vertical_room)}*({arch})"
+    # A common perspective denominator gives the forward edge a taller projected side.
+    corners = []
+    for i, (x, y) in enumerate(((0, 0), (width, 0), (0, height), (width, height))):
+        dx, dy = x - center_x, y - center_y
+        depth = f"(1-{.071*dx/w:.9f}*({wave})+{.012*dy/h:.9f}*({arch}))"
+        corners.append(f"x{i}='{center_x}+({dx})*(1-.042*abs({wave}))/{depth}+({drift})'")
+        corners.append(f"y{i}='{center_y}+(({dy})*(1-.017*abs({wave}))+"
+                       f"({dx*roll:.8f})*cos(2*PI*({progress})-0.62))/{depth}-({lift})'")
+    return "perspective=" + ":".join(corners) + ":sense=destination:eval=frame:interpolation=cubic"
+
+
+def _overlay_depth_filters(panels: tuple[_OverlayPanel, ...], canvas_index: int) -> list[str]:
+    source = f"canvas_{canvas_index}"
+    filters = []
+    if len(panels) > 1:
+        filters.append(f"[{source}]split={len(panels)}"
+                       + "".join(f"[panel_stack_{index}]" for index in range(len(panels))))
+    for index, panel in enumerate(panels):
+        plate = source if len(panels) == 1 else f"panel_stack_{index}"
+        left, top, right, bottom = _panel_bleed(panel)
+        crop = (f"crop={panel.width + left + right}:{panel.height + top + bottom}:"
+                f"{panel.x-left}:{panel.y-top}:exact=1")
+        motion = ""
+        if panel.anchored:
+            x, y = panel.x - left, panel.y - top
+        else:
+            margin = _PANEL_MARGIN
+            x, y = panel.x - margin, panel.y - margin
+            width, height = panel.width + 2 * margin, panel.height + 2 * margin
+            motion = (f"pad={width}:{height}:{margin-left}:{margin-top}:color=black@0,"
+                      f"premultiply=inplace=1,{_panel_projection(panel, margin)},unpremultiply=inplace=1,")
+        enter = min(7, (panel.end - panel.start - 1) // 2)
+        fade = f"fade=t=in:s=0:n={enter}:alpha=1," if enter else ""
+        filters.append(
+            f"[{plate}]trim=start_frame={panel.start}:end_frame={panel.window_end},setpts=PTS-STARTPTS,"
+            f"{crop},format=gbrap,{motion}"
+            f"format=rgba,{fade}setpts=PTS+{panel.start}/({FPS}*TB)[projected_panel_{index}]"
+        )
+        base = "overlay_background" if index == 0 else f"panel_composite_{index - 1}"
+        output = f"canvas_{canvas_index + 1}" if index == len(panels) - 1 else f"panel_composite_{index}"
+        filters.append(
+            f"[{base}][projected_panel_{index}]overlay={x}:{y}:"
+            f"eof_action=pass:format=rgb:alpha=straight:"
+            f"enable='between(n,{panel.start},{panel.window_end - 1})'[{output}]"
+        )
+    return filters
 
 
 def _overlay_exit_weights(panels: tuple[_OverlayPanel, ...]) -> tuple[str, str] | None:
@@ -890,8 +1024,13 @@ def build_filter_graph(
         ))
         canvas_index = 1
     overlay_exit = _overlay_exit_weights(overlay_panels)
-    if overlay_exit is not None:
-        filters.append(f"[canvas_{canvas_index}]format=gbrp,split=2[canvas_{canvas_index + 1}][before_overlays]")
+    if overlay_panels:
+        if overlay_exit is not None:
+            filters.append(f"[canvas_{canvas_index}]format=gbrp,split=2[overlay_background][before_overlays]")
+        else:
+            filters.append(f"[canvas_{canvas_index}]null[overlay_background]")
+        filters.append(f"color=c=black@0:s={WIDTH}x{HEIGHT}:r={FPS},format=rgba,"
+                       f"trim=end_frame={frames}[canvas_{canvas_index + 1}]")
         canvas_index += 1
     for panel in overlay_panels:
         filters.extend(_overlay_panel_filters(panel, canvas_index))
@@ -983,7 +1122,7 @@ def build_filter_graph(
                 )
             # Composite before chroma subsampling so odd integer offsets are
             # not silently rounded by overlay's YUV420 default.
-            overlay_format = ':format=rgb' if translation is not None or auto_layout is not None else ''
+            overlay_format = ':format=rgb' if overlay_panels or translation is not None or auto_layout is not None else ''
             filters.append(
                 f"[component_{input_position}_input]"
                 f"{placement}"
@@ -1039,6 +1178,9 @@ def build_filter_graph(
             f"enable='between(n,{start},{end - 1})'[canvas_{next_canvas}]"
         )
         canvas_index = next_canvas
+    if overlay_panels:
+        filters.extend(_overlay_depth_filters(overlay_panels, canvas_index))
+        canvas_index += 1
     if overlay_exit is not None:
         weight, enable = overlay_exit
         # Fade the finished stack towards the same frame without the stickers.

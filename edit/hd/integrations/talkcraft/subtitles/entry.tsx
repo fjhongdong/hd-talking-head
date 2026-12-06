@@ -19,7 +19,7 @@ const validateNarrowWords = async (cues: SubtitleInput['cues']) => {
     await document.fonts.ready;
     for (const cue of cues) {
       if (cue.native_caption) continue;
-      const available = (cue.placement === 'above_avatar' ? cue.width : SUBTITLE_STANDARD_WIDTH)
+      const available = (cue.placement === 'standard' ? SUBTITLE_STANDARD_WIDTH : cue.width)
         - 2 * (SUBTITLE_CARD_METRICS.paddingX + SUBTITLE_CARD_METRICS.borderWidth);
       probe.style.fontSize = `${subtitleFontSize(cue)}px`;
       if (cue.long_keyword) {
@@ -28,7 +28,7 @@ const validateNarrowWords = async (cues: SubtitleInput['cues']) => {
           throw new Error(`[TALKCRAFT_SUBTITLES_INVALID] ${cue.cue_id}: complete long keyword does not fit subtitle content width`);
         }
       }
-      if (cue.placement !== 'above_avatar') continue;
+      if (cue.placement === 'standard') continue;
       for (const unit of lineUnits(cue.text, cue.emphasis)) {
         probe.textContent = cue.text.slice(unit.start, unit.end);
         if (probe.getBoundingClientRect().width > available + 0.01) {
@@ -47,7 +47,7 @@ export const RemotionRoot: React.FC = () => (
   <Composition<any, SubtitleInput>
     id="TalkCraftSubtitles"
     component={Root}
-    defaultProps={{schema_version: 2, canvas: {width: 1080, height: 1920, fps: 24, frames: 1}, cues: []}}
+    defaultProps={{schema_version: 3, canvas: {width: 1080, height: 1920, fps: 24, frames: 1}, cues: []}}
     durationInFrames={1}
     fps={24}
     width={1080}

@@ -22,9 +22,9 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 `operation_timing` 沿用本次阶段耗时，并记录输入检查、源码库存复查及复用的次数和耗时。不把用户等待、并行任务的重叠时长或后续 Skill 开发时间累加为渲染耗时；局部检查省时不等于整片提速，后者须以新任务从清单确认到交付的实际总时间判断。
 
-### 单个零时长口误
+### 零时长词语
 
-若 Scribe 的零时长口误阻断导入，先从本地源音频确定可独立剪掉的起止秒数。运行 `run_stage --stage speech_cleanup`，沿用 `--video-use-result` 和 `--invocation-json`，用 `--input-json` 提供 `stages.speech_cleanup.word_timing_review`。对象包含 `source_sha256`、`result_sha256`、Scribe `words` 中从零起算的 `event_index`、该事件原始 `text`，以及本地复核的 `start` 和 `end`。导入后用原有 `--cleanup-plan` 标记删除这一项。原始响应继续用于溯源。
+若 Scribe 的孤立零时长词语阻断导入，先从本地源音频确定每个词的起止秒数。运行 `run_stage --stage speech_cleanup`，沿用 `--video-use-result` 和 `--invocation-json`，用 `--input-json` 提供 `stages.speech_cleanup.word_timing_review`。单词传对象，多词传对象列表。每个对象包含 `source_sha256`、`result_sha256`、Scribe `words` 中从零起算的 `event_index`、原始 `text`，以及本地复核的 `start` 和 `end`。导入后用原有 `--cleanup-plan` 决定每个词的保留或裁剪。原始响应继续用于溯源。
 
 ### 接续已确认的本地清单
 

@@ -32,8 +32,11 @@ export const Subtitles: React.FC<{cues: SubtitleCue[]}> = ({cues}) => {
   if (!cue || cue.native_caption) return null;
 
   const emphasis = emphasisRange(cue);
-  const narrow = cue.placement === 'above_avatar';
-  const cardWidth = cue.placement === 'above_avatar' ? cue.width : undefined;
+  const narrow = cue.placement !== 'standard';
+  const cardWidth = cue.placement === 'standard' ? undefined : cue.width;
+  const position: React.CSSProperties = cue.placement === 'beside_avatar'
+    ? {position: 'absolute', left: 80, top: cue.center_y, transform: 'translateY(-50%)'}
+    : {marginBottom: cue.bottom, marginLeft: narrow ? 80 : 0};
   const units: {start: number; end: number}[] = narrow
     ? lineUnits(cue.text, emphasis)
     : [{start: 0, end: cue.text.length}];
@@ -48,10 +51,9 @@ export const Subtitles: React.FC<{cues: SubtitleCue[]}> = ({cues}) => {
     : 0;
 
   return (
-    <AbsoluteFill style={{justifyContent: 'flex-end', alignItems: cue.placement === 'above_avatar' ? 'flex-start' : 'center', pointerEvents: 'none'}}>
+    <AbsoluteFill style={{justifyContent: 'flex-end', alignItems: narrow ? 'flex-start' : 'center', pointerEvents: 'none'}}>
       <div style={{
-        marginBottom: cue.bottom,
-        marginLeft: cue.placement === 'above_avatar' ? 80 : 0,
+        ...position,
         boxSizing: 'border-box',
         width: cardWidth,
         padding: `14px ${SUBTITLE_CARD_METRICS.paddingX}px`,
@@ -62,7 +64,7 @@ export const Subtitles: React.FC<{cues: SubtitleCue[]}> = ({cues}) => {
         fontSize: subtitleFontSize(cue),
         maxWidth: narrow ? cardWidth : SUBTITLE_STANDARD_WIDTH,
         textAlign: 'center',
-        textWrap: cue.placement === 'above_avatar' ? 'balance' : undefined,
+        textWrap: narrow ? 'balance' : undefined,
         color: TEXT,
       }}>
         {units.map((unit) => {

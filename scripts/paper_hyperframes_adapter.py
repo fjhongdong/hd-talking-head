@@ -121,7 +121,7 @@ def authoring_context(project_root, *, output_directory, source_binding, composi
    raise ValueError('Paper needs the actual segment-length audio and its local word anchors')
   if (type(parent_subtitle_layout) is not dict or set(parent_subtitle_layout)!={'safe_zones','placement'}
       or type(parent_subtitle_layout['placement']) is not str
-      or parent_subtitle_layout['placement'] not in {'standard','above_avatar'}
+      or parent_subtitle_layout['placement'] not in {'standard','reserved','beside_avatar'}
       or type(parent_subtitle_layout['safe_zones']) is not dict
       or set(parent_subtitle_layout['safe_zones'])!={'face','subtitle','source','chart'}
       or parent_subtitle_layout['safe_zones']['subtitle'] is None):

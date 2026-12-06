@@ -28,12 +28,27 @@ const validateNativeCaption = (source) => {
 };
 
 const validate = (input) => {
-  if (!keys(input, ['canvas', 'cues', 'schema_version']) || input.schema_version !== 2) fail('schema_version or top-level keys');
+  if (!keys(input, ['canvas', 'cues', 'schema_version']) || input.schema_version !== 3) fail('schema_version or top-level keys');
   if (!keys(input.canvas, ['fps', 'frames', 'height', 'width']) || input.canvas.width !== 1080 || input.canvas.height !== 1920 || input.canvas.fps !== 24 || !Number.isInteger(input.canvas.frames) || input.canvas.frames <= 0) fail('canvas must be 1080x1920 at 24fps');
   if (!Array.isArray(input.cues)) fail('cues must be an array');
   let previousEnd = 0;
   for (const cue of input.cues) {
-    if (!keys(cue, ['bottom', 'cue_id', 'emphasis', 'end', 'long_keyword', 'placement', 'start', 'text', 'words', ...(cue.placement === 'above_avatar' ? ['width'] : []), ...('native_caption' in cue ? ['native_caption'] : [])]) || typeof cue.long_keyword !== 'boolean' || (cue.long_keyword && [...cue.text].filter((char) => !/\s/u.test(char)).length <= 14) || (cue.placement === 'above_avatar' && (!Number.isInteger(cue.width) || cue.width < 436 || cue.width > 640)) || !['standard', 'above_avatar'].includes(cue.placement) || typeof cue.cue_id !== 'string' || typeof cue.text !== 'string' || !finite(cue.start) || !finite(cue.end) || !Number.isInteger(cue.bottom) || cue.bottom < 0 || cue.bottom >= 1920 || (cue.placement === 'standard' && cue.bottom !== 350) || cue.start < 0 || cue.end <= cue.start || cue.end * input.canvas.fps > input.canvas.frames + 1e-9 || cue.start < previousEnd) fail('cue timing or layout is invalid');
+    const placement = cue?.placement;
+    if (!['standard', 'reserved', 'beside_avatar'].includes(placement)) fail('cue placement is invalid');
+    const narrow = placement !== 'standard';
+    const beside = placement === 'beside_avatar';
+    if (!keys(cue, ['cue_id', 'emphasis', 'end', 'long_keyword', 'placement', 'start', 'text', 'words',
+      beside ? 'center_y' : 'bottom', ...(narrow ? ['width'] : []),
+      ...('native_caption' in cue ? ['native_caption'] : [])])
+      || typeof cue.cue_id !== 'string' || typeof cue.text !== 'string'
+      || typeof cue.long_keyword !== 'boolean'
+      || (cue.long_keyword && [...cue.text].filter((char) => !/\s/u.test(char)).length <= 14)
+      || (narrow && (!Number.isInteger(cue.width) || cue.width < 436 || cue.width > 640))
+      || (beside ? !finite(cue.center_y) || cue.center_y <= 0 || cue.center_y >= input.canvas.height
+        : !Number.isInteger(cue.bottom) || cue.bottom < 0 || cue.bottom >= input.canvas.height)
+      || (placement === 'standard' && cue.bottom !== 350)
+      || !finite(cue.start) || !finite(cue.end) || cue.start < 0 || cue.end <= cue.start
+      || cue.end * input.canvas.fps > input.canvas.frames + 1e-9 || cue.start < previousEnd) fail('cue timing or layout is invalid');
     if ('native_caption' in cue) validateNativeCaption(cue.native_caption);
     previousEnd = cue.end;
     if (!Array.isArray(cue.words)) fail(`words invalid for ${cue.cue_id}`);

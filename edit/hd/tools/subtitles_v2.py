@@ -283,31 +283,35 @@ def subtitle_layout(shot_mode: str, composition: Mapping[str, Any], *,
         outer = diameter + 2 * avatar["profile"]["border_width"]
         face = {"x": position["x"], "y": position["y"],
                 "width": outer, "height": outer}
-        legacy = {"x": 80, "y": 1462, "width": 640, "height": 230}
-        overlaps = not (legacy["x"] + legacy["width"] <= face["x"]
-                        or face["x"] + face["width"] <= legacy["x"]
-                        or legacy["y"] + legacy["height"] <= face["y"]
-                        or face["y"] + face["height"] <= legacy["y"])
-        # A 14-glyph cue needs two seven-glyph lines at 48px plus 2px
-        # tracking and the actual card's 84px padding / 2px border.
-        left_width = min(640, face["x"] - 80 - 8)
-        left_fits = left_width >= 7 * (48 + 2) + 84 + 2
+        left = talkcraft_subtitles.CARD_LEFT
+        max_width = talkcraft_subtitles.CARD_MAX_WIDTH
+        gap = talkcraft_subtitles.AVATAR_GAP
+        left_width = min(max_width, face["x"] - left - gap)
+        centered_top = face["y"] + outer // 2 - 135
+        placement = "reserved"
+        if base_template == "datamagic/portrait-ranked-reveal":
+            # The native takeaway uses the lower-left area. Reserve its gap between rows.
+            subtitle = {"x": left, "y": 970, "width": max_width, "height": 260}
+        elif (left_width >= talkcraft_subtitles.CARD_MIN_WIDTH
+              and centered_top >= 0 and centered_top + 250 <= 1800):
+            subtitle = {"x": left, "y": centered_top, "width": left_width, "height": 270}
+            placement = "beside_avatar"
+        else:
+            overlaps = (left < face["x"] + outer and left + max_width > face["x"]
+                        and 1462 < face["y"] + outer and 1692 > face["y"])
+            if overlaps and left_width < talkcraft_subtitles.CARD_MIN_WIDTH:
+                below = face["y"] + outer + gap
+                subtitle = {"x": left, "y": below - 32, "width": max_width,
+                            "height": 1824 - below}
+            else:
+                width = left_width if overlaps else max_width
+                subtitle = {"x": left, "y": 1430, "width": width, "height": 270}
         zones = {
             "face": face,
-            "subtitle": ({"x": 80, "y": 1430, "width": left_width, "height": 270}
-                         if overlaps and left_fits else
-                         {"x": 80, "y": face["y"] + face["height"] + 8 - 32,
-                           "width": 640,
-                           "height": 1784 - (face["y"] + face["height"] + 8) + 40}
-                         if overlaps else {"x": 80, "y": 1430, "width": 640, "height": 270}),
+            "subtitle": subtitle,
             "source": None,
             "chart": None,
         }
-        placement = "above_avatar"
-    if placement == "above_avatar" and base_template == "datamagic/portrait-ranked-reveal":
-        # The two native rows finish above this gap. The native takeaway and
-        # attribution start below it, where the default B-roll cue would land.
-        zones["subtitle"] = {"x": 80, "y": 970, "width": 640, "height": 260}
     return zones, placement
 
 
@@ -362,17 +366,18 @@ def build_render_plan(
         keywords = list(dict.fromkeys(keywords))
         cue_type = "emphasis"
         box = subtitles._layout_box({"safe_zones": zones}, cue_type)
-        if placement == "above_avatar":
-            # Match the TalkCraft card's 32px footer-clearance shift without
-            # widening its bounds or changing the reserved subtitle safe zone.
+        if placement == "beside_avatar":
+            # The plan reserves 20px on either side of the centered card box.
+            box = {**box, "y": box["y"] + 20}
+        elif placement == "reserved":
             box = {**box, "y": int(box["y"]) + 32}
-        bottom = 350 if placement == "standard" else 1920 - (box["y"] + box["height"])
-        if placement == "above_avatar" and box["height"] < 168:
+        if placement == "reserved" and box["height"] < 168:
             raise SubtitlesV2Error("subtitle safe area cannot fit two lines below avatar")
         layout_cache: dict[tuple[object, ...], bool] = {}
         # The fixed standard-card bottom leaves less height than the full
         # reservation.  Partition against the space its real card can occupy.
-        partition_box = {**box, "height": min(box["height"], 1920 - bottom - box["y"])}
+        partition_box = ({**box, "height": min(box["height"], 1570 - box["y"])}
+                         if placement == "standard" else box)
         chunks = subtitles._split_words_for_box(
             selected, partition_box, font_path, cue_type, layout_cache
         )
@@ -445,7 +450,6 @@ def build_render_plan(
                 "safe_zones": zones,
                 "box": box,
             }
-            render_cue = {**cue, "bottom": bottom}
             candidates = []
             for keyword in keywords:
                 if shares_one_anchor and _compact_text(keyword) != _compact_text(text):
@@ -454,8 +458,8 @@ def build_render_plan(
                 if visible_keyword is None:
                     continue
                 rendered = talkcraft_subtitles.cue_input(
-                    {**render_cue, "emphasis_words": [visible_keyword]}, chunk,
-                    placement=placement, long_keyword=long_keyword)
+                    {**cue, "emphasis_words": [visible_keyword]}, chunk,
+                    long_keyword=long_keyword)
                 word_start = float(rendered["emphasis"]["start"])
                 if (word_start - last_keyword_time.get(_compact_text(keyword), float("-inf"))
                         >= _SAME_KEYWORD_COOLDOWN_SECONDS
@@ -469,9 +473,7 @@ def build_render_plan(
                 last_keyword_time[_compact_text(keyword)] = word_start
                 last_emphasis_time = word_start
             else:
-                rendered = talkcraft_subtitles.cue_input(render_cue, chunk,
-                    placement=placement, long_keyword=long_keyword)
-            rendered["bottom"] = bottom
+                rendered = talkcraft_subtitles.cue_input(cue, chunk, long_keyword=long_keyword)
             native_caption = (native_caption_sources or {}).get(str(segment["segment_id"]))
             if native_caption is not None:
                 talkcraft_subtitles.validate_native_caption_source(native_caption)

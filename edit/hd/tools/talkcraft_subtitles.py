@@ -19,6 +19,10 @@ ROOT = PACKAGE_ROOT / "edit/hd/integrations/talkcraft"
 ADAPTER = ROOT / "subtitles"
 UPSTREAM = PACKAGE_ROOT / "vendor/talkcraft/template/motion-systems/Subtitles.tsx"
 UPSTREAM_SHA256 = "fee88ad65d35422220fddf56c9de9efeeee85a9c28a2ca6122dcc0bfadf42390"
+CARD_LEFT = 80
+CARD_MIN_WIDTH = 436
+CARD_MAX_WIDTH = 640
+AVATAR_GAP = 8
 
 
 class TalkCraftSubtitleError(ValueError):
@@ -55,7 +59,22 @@ def _utf16_length(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
-def cue_input(cue: Mapping[str, Any], chunk: list[dict[str, object]], *, placement: str = "standard",
+def _cue_position(cue: Mapping[str, Any]) -> dict[str, Any]:
+    face = cue.get("safe_zones", {}).get("face")
+    if face is None:
+        return {"placement": "standard", "bottom": 350}
+    box = cue.get("box")
+    if box is None or type(box.get("width")) is not int or not CARD_MIN_WIDTH <= box["width"] <= CARD_MAX_WIDTH:
+        raise TalkCraftSubtitleError("B-roll subtitle needs an actual card box")
+    center_y = face["y"] + face["height"] / 2
+    if (box["x"] + box["width"] + AVATAR_GAP <= face["x"]
+            and abs(box["y"] + box["height"] / 2 - center_y) <= 0.5):
+        return {"placement": "beside_avatar", "width": box["width"], "center_y": center_y}
+    return {"placement": "reserved", "width": box["width"],
+            "bottom": 1920 - (box["y"] + box["height"])}
+
+
+def cue_input(cue: Mapping[str, Any], chunk: list[dict[str, object]], *,
               long_keyword: bool = False) -> dict[str, Any]:
     """Keep real word intervals; never distribute a word's duration over its glyphs."""
     raw = "".join(str(word["text"]) for word in chunk)
@@ -89,24 +108,13 @@ def cue_input(cue: Mapping[str, Any], chunk: list[dict[str, object]], *, placeme
             raise TalkCraftSubtitleError("approved emphasis has no source word timing")
         emphasis = {"text_start": left, "text_end": right,
                     "start": hits[0]["start"], "end": hits[-1]["end"]}
-    result = {"cue_id": cue["id"], "start": cue["start"], "end": cue["end"],
+    return {"cue_id": cue["id"], "start": cue["start"], "end": cue["end"],
             "text": text, "words": words, "emphasis": emphasis,
-            "placement": placement, "long_keyword": long_keyword}
-    if placement == "standard":
-        result["bottom"] = 350
-    else:
-        if "box" not in cue or "bottom" not in cue:
-            raise TalkCraftSubtitleError("B-roll subtitle box is required")
-        width = cue["box"].get("width")
-        if type(width) is not int or not 436 <= width <= 640:
-            raise TalkCraftSubtitleError("B-roll subtitle width is invalid")
-        result["bottom"] = cue["bottom"]
-        result["width"] = width
-    return result
+            "long_keyword": long_keyword, **_cue_position(cue)}
 
 
 def renderer_input(plan: Mapping[str, Any], cues: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"schema_version": 2,
+    return {"schema_version": 3,
             "canvas": {key: plan["canvas"][key] for key in ("width", "height", "fps", "frames")},
             "cues": cues}
 
@@ -146,7 +154,8 @@ def validate_binding(payload: Mapping[str, Any]) -> None:
         raise TalkCraftSubtitleError("TalkCraft subtitle binding missing; render the current style")
     if payload.get("renderer") != identity(data, plan):
         raise TalkCraftSubtitleError("TalkCraft subtitle renderer identity changed")
-    if data.get("canvas") != {key: plan["canvas"][key] for key in ("width", "height", "fps", "frames")}:
+    if (data.get("schema_version") != 3
+            or data.get("canvas") != {key: plan["canvas"][key] for key in ("width", "height", "fps", "frames")}):
         raise TalkCraftSubtitleError("TalkCraft subtitle clock changed")
     actual = data.get("cues", [])
     if len(actual) != len(plan["cues"]):
@@ -166,23 +175,10 @@ def validate_binding(payload: Mapping[str, Any]) -> None:
             emphasis["text_start"] * 2:emphasis["text_end"] * 2].decode("utf-16-le")]
         if highlighted != cue["emphasis_words"]:
             raise TalkCraftSubtitleError("TalkCraft subtitle emphasis changed")
-        expected_placement = "above_avatar" if cue["safe_zones"]["face"] is not None else "standard"
-        if rendered.get("placement") != expected_placement:
-            raise TalkCraftSubtitleError("TalkCraft subtitle placement changed")
-        if expected_placement == "standard":
-            expected_bottom = 350
-        else:
-            if "box" not in cue:
-                raise TalkCraftSubtitleError("B-roll subtitle box is missing")
-            expected_bottom = 1920 - (cue["box"]["y"] + cue["box"]["height"])
-        if rendered.get("bottom") != expected_bottom:
-            raise TalkCraftSubtitleError("TalkCraft subtitle bottom changed")
-        if expected_placement == "above_avatar":
-            width = rendered.get("width")
-            if type(width) is not int or not 436 <= width <= 640 or width != cue["box"]["width"]:
-                raise TalkCraftSubtitleError("TalkCraft subtitle width changed")
-        elif "width" in rendered:
-            raise TalkCraftSubtitleError("TalkCraft standard subtitle width changed")
+        position = _cue_position(cue)
+        for key in ("placement", "width", "center_y", "bottom"):
+            if rendered.get(key) != position.get(key) or (key in rendered) != (key in position):
+                raise TalkCraftSubtitleError(f"TalkCraft subtitle {key} changed")
 
 
 def render(data: Mapping[str, Any], descriptor: int) -> None:

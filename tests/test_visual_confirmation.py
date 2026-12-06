@@ -3106,6 +3106,11 @@ class GbroFramePreparationTests(unittest.TestCase):
         director = self.root / 'director.json'
         payload = artifacts.read_json_artifact(director)
         payload['segments'][0]['visual_strategy']['components'][0]['kind'] = 'ai_generated'
+        payload['segments'][0]['visual_strategy'].update(mode='single', composition={
+            'family': 'single_full_frame', 'presenter_mode': 'bottom_window',
+            'avatar': {'position': {'x': 744, 'y': 1444},
+                       'profile': {'diameter': 248, 'border_width': 4}},
+        })
         artifacts.write_json_artifact(director, payload)
         self.proposal['inputs']['director'] = vc._record(self.root, director)
         job = SimpleNamespace(job_dir=self.root, job_id='synthetic', revision=0,
@@ -3115,6 +3120,11 @@ class GbroFramePreparationTests(unittest.TestCase):
         self.assertEqual([(a['action'], a.get('step_id')) for a in response['actions']],
                          [('prepare_template_inputs', 'video')])
         self.assertEqual(response['errors'], [])
+        layout = response['actions'][0]['parent_subtitle_layout']
+        self.assertEqual(layout['placement'], 'beside_avatar')
+        self.assertEqual(layout['safe_zones']['face'], {'x': 744, 'y': 1444, 'width': 256, 'height': 256})
+        self.assertEqual(layout['safe_zones']['subtitle']['width'], 640)
+        self.assertEqual(response['actions'][0]['portrait_design']['target_font_px'], {'title': 64, 'body': 48})
         self.assertEqual(self.queue.status(self.root)['items'], self.saved['items'])
 
     def test_preparation_rejects_queued_videos_and_cannot_be_replaced(self):

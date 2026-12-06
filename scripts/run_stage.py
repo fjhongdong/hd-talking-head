@@ -179,7 +179,7 @@ def _review(job, stage: str, review: dict) -> dict:
 
 def run_speech_cleanup(job_dir: Path, project: Path, video_use_result: Path | None = None,
                        invocation_path: Path | None = None, cleanup_plan: Path | None = None,
-                       *, word_timing_review: dict | None = None) -> dict:
+                       *, word_timing_review: dict | list[dict] | None = None) -> dict:
     from edit.hd.tools import speech_edit_v2, state
     job = state.load_job(job_dir)
     generation = job_dir / '05-speech-cleanup'
@@ -210,16 +210,22 @@ def run_visual_direction(job_dir: Path, project: Path, director_brief: Path | No
     if director_brief is None or treatment is None:
         return _summary(job, 'visual_direction', actions=[{
             'action': 'provide_visual_plan', 'arguments': ['--director-brief', '--treatment'],
-            'next': '按 references/visual-quality-contract.md 的“动效数量与节奏”，从剪后原话一次找齐'
-                    '能独立拍清并留足停留的视觉变化，先分列贴片与 B-roll，再定两类数量。'
-                    '需要看清真实表情或手势的段落留给真人，同一变化的连续动作合在一起。'
-                    '每项 visual_task 写清可见主体和动作、结果或对照。'
-                    '用具体物件或真实界面把动作演出来。贴片用 overlay_action，有动作的 B-roll 用组件的 '
-                    'scene_action 写明主体 subject、起点 initial_state、运动 movement 和落点 result。'
-                    '用组件 timing 把开始、落定和结果停留绑定到对应口播。'
-                    '再选能做出这个动作的固定模板或开放创作路线。需要看完整操作时排成 B-roll。'
-                    '精确数字、原文引语或静态资料也可直接成为主体。required_content 只补必须保留的画面要点、事实与文字。'
-                    '匹配一次，核实候选能力和所需素材，再最大化渠道、最大化模板，最后校时。'}])
+            'portrait_design': _portrait_design(),
+            'next': '用 references/visual-quality-contract.md 从剪后原话一次定齐贴片和 B-roll，先设计画面再选模板。'
+                    '先定整段的场景风格、主色和材质，同一人物或物件跨镜保留可辨识的外观，'
+                    '让上一镜的结果能接上下一镜的动作。按全片安排不同的场景、机位和主体动作，'
+                    '从每句的看点决定用人物互动、动作特写还是资料局部。真人表情或手势承担主要含义时留给真人。'
+                    '每项 visual_task 写清观众能看见谁或什么、在什么场景、因什么开始、如何作用于哪个对象、'
+                    '以及结束时停在哪个可辨的结果。对照写清同屏比较的两个具体对象。'
+                    '贴片用 overlay_action，有动作的 B-roll 用组件的 scene_action 写主体 subject、起点 initial_state、'
+                    '运动 movement 和落点 result。用组件 timing 绑定口播中的起势、落定和阅读停留。'
+                    '用 portrait_design 的竖屏和字号定主体尺度、视觉重心、留白、文字的位置与占用空间，'
+                    '把关键道具、动作接触点或屏内结果留给主要画面，必要时在动作落定后切到同一物件的近景。'
+                    '并列时给双方相称的空间，核心文字在对应口播前后以实色稳定出现。'
+                    '完整动作给脸、手势、字幕、小窗和编号留位。名称、数值和结果优先放在对应物件的可见面。'
+                    'visible_text 只写观众需要读的字。需要辨认的原文、资料或数值可直接作为主要画面。'
+                    '需要展示完整操作时安排为 B-roll。按本镜所需的具体物件、动作和可读空间匹配一次，'
+                    '在适配候选内依次最大化渠道、最大化模板并校时。'}])
     reviewed = _json(_path(job, reviewed_visual_text)) if reviewed_visual_text else None
     director = _json(_path(job, director_brief))
     planned = avatar_profile.plan_avatar_policy(director['segments'])
@@ -450,12 +456,36 @@ def _validate_selected_hw_word_anchors(job, director: dict, treatment: dict) -> 
                     f"HW word-anchor validation failed for {segment_id}/{component_id}: {error}") from error
 
 
+def _parent_subtitle_layout(segment: dict) -> dict:
+    from edit.hd.tools.subtitles_v2 import subtitle_layout
+
+    strategy = segment['visual_strategy']
+    bindings = segment.get('bindings', {})
+    base_template = next((bindings.get(component['component_id'], {}).get('template_id')
+                          for component in strategy['components'] if component.get('layer_role') == 'base'), None)
+    zones, placement = subtitle_layout(strategy['mode'], strategy.get('composition', {}),
+                                       base_template=base_template)
+    return {'safe_zones': zones, 'placement': placement}
+
+
+def _portrait_design() -> dict:
+    defaults = _json(SKILL / 'references/production-defaults.json')
+    return {'canvas': defaults['canvas'], 'target_font_px': defaults['motion_text']['target_font_px']}
+
+
+def _visual_layout_requirements(segment: dict) -> dict:
+    requirements = {'parent_subtitle_layout': _parent_subtitle_layout(segment)}
+    if segment['visual_strategy'].get('composition', {}).get('family') == 'aroll_with_overlay':
+        from edit.hd.tools.segment_render import overlay_group_target
+
+        requirements['overlay_group_target'] = overlay_group_target()
+    return requirements
+
+
 def resume_visual_direction(job, project: Path, payload: dict | None = None) -> dict:
     """Continue approved work; real host tool results arrive via input-json."""
     from edit.hd.tools import state, visual_confirmation as confirmation, visual_plan
     from edit.hd.tools import generation_channels, generation_queue, contract_artifacts
-    from edit.hd.tools.segment_render import overlay_group_target
-    from edit.hd.tools.subtitles_v2 import subtitle_layout
     data = payload or {}
     authorized = confirmation.validate_visual_authorization(job)
     if any(r['path'].endswith('/' + confirmation.MAPPING) for r in job.stages['visual_direction']['artifacts']):
@@ -559,27 +589,33 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
                     blocked.add(key)
                     dependency_blocked.add(key)
                     unfinished.add(key)
+    portrait_design = _portrait_design() if handoffs else {}
     creative_context = (
         'Use semantic_row as the confirmed task: preserve its quote, meaning, visible subject, relationship '
         'or change, and every required_content item. Fill the selected fixed route\'s approved content slots '
         'from expression_basis.content when present. In a creative route, build the concrete scene from '
-        'semantic_row.visual_task. Use the supplied scene_action for moving subjects. Lay out the opening and '
-        'landed state first, including the source and destination when an object is transferred. Animate the '
-        'same recognizable subject through the planned movement, then hold it and the result together. '
-        'If a copy is the point, retain the original while the copy reaches the destination. '
-        'For a condition or exception, make the deciding '
-        'detail and the different outcomes visible in the scene. Use size, position and contrast to guide the eye, '
-        'and choose shapes, materials and lighting that suit this subject. Prefer a light background and '
-        'light large surfaces for authored scenes. Keep readable contrast and the original colors of source media. '
+        'semantic_row.visual_task and scene_action. Block the starting, interaction and landed poses first. '
+        'Show the physical contact or change that explains the outcome: what the actor moves, where a prop goes, '
+        'or how two objects actually meet and compare. Keep the whole movement in frame. '
+        'When a character picks up or passes a prop, animate the hand and prop together through contact and release. '
+        'Hold the relevant objects and result together. When copying, show the original and the copy reaching its destination. '
+        'When comparing, give the deciding detail on both sides enough space. Keep a recurring person or prop '
+        'recognizable across adjacent rows and use a consistent subject-appropriate palette, material and lighting. '
+        'Use scale, position and contrast to establish a focal point and balance the group. '
+        'Give the deciding prop or screen detail the main portion of the composition at phone scale. When the wider scene '
+        'makes that detail small, move into a close-up of the same object after the decisive action and hold the result. '
+        'Put a label beside its prop when the prop face is too small. '
+        'For authored scenes prefer a light background and light large surfaces. Keep the original colors of source media. '
         'Use scene_action.frames as the native 24fps keyframes when supplied. Start the movement at '
         'action_start_frame, finish by settled_frame, and hold the result through the frame before visible_until_frame. '
         'For still evidence use the reading window in timing, measured on the edited-body clock. '
-        'Use the approved overlay_labels beside the subject or state '
-        'they explain. Use the assigned content slots when provided. Reveal each label once on the corresponding '
-        'spoken cue or action, while the object still shows the relation. '
-        'Design the first composition on the final portrait canvas with the actual presenter and parent safe areas. '
-        'The parent compositor centers standalone transparent overlay groups as a unit. Anchor callouts to '
-        'their subject. Keep the full movement clear of faces, key gestures, subtitles and the presenter inset. '
+        'Put short, approved labels on the visible part of the object or directly beside the detail they identify. '
+        'Have key text reach its solid, high-contrast state by the spoken cue. Hold it still and trim repeated supporting text. '
+        'Use the supplied portrait_design canvas and target font sizes at final displayed scale, along with '
+        'parent_subtitle_layout. Lay out and measure the visible object and its labels as one group. '
+        'The parent centers and animates the backing and contents of freestanding transparent overlays as a unit. '
+        'Reserve inner space for the rounded corners and keep authored callout anchors fixed. '
+        'Reserve the complete movement path around the actual face, key gestures, subtitles, presenter window and badge. '
         'Size cards from the wrapped text and its padding before animating them. Give the label layout a real '
         'available width inside a position-only anchor before measuring the text. '
         'For authored HTML cards, apply hd-text-card to the body and hd-text-card-content to its editable text. '
@@ -592,7 +628,8 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
         'carries the meaning, give them a natural pose and clear gesture. Use objects and their actions for '
         'relationships they can express directly. '
         'Refer to the confirmed proposal for other rows using '
-        'this route so each has a distinct treatment grounded in its own meaning. The native workflow '
+        'this route so each has a distinct treatment grounded in its own meaning. Use the planned setting, framing and action '
+        'to give the edit variety while preserving continuity for repeated objects. The native workflow '
         'owns creative design and its technical QA.')
     onetake_targets = {(row['segment_id'], row['component_id'])
                        for row in frozen_treatment.get('skill_selection', {}).get('assignments', [])
@@ -610,12 +647,10 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
             'return_fields': ['realization.director_brief', 'realization.treatment'],
             'next': creative_context, **handoffs[(sid, cid)]}
         segment = segments_by_id[sid]
-        strategy = segment['visual_strategy']
-        zones, placement = subtitle_layout(strategy['mode'], strategy.get('composition', {}))
-        action['parent_subtitle_layout'] = {'safe_zones': zones, 'placement': placement}
+        action['portrait_design'] = portrait_design
+        action.update(_visual_layout_requirements(segment))
         binding = segment.get('bindings', {}).get(cid, {})
-        if strategy.get('composition', {}).get('family') == 'aroll_with_overlay':
-            action['overlay_group_target'] = overlay_group_target()
+        if 'overlay_group_target' in action:
             action['next'] += (
                 ' Lay out the moving subject and any supporting type or cards together against '
                 'overlay_group_target on the portrait canvas before drawing frames. '
@@ -642,6 +677,7 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
                                                         action['dependency_id'], Path(action['brief_path']),
                                                         action['brief_sha256'])
                     action.update(handoffs[key])
+                    action['portrait_design'] = portrait_design
                     action['next'] = (action.get('next', '') + ' ' + creative_context).strip()
             except (ValueError, OSError, KeyError, TypeError, RuntimeError) as error:
                 invalid.add(key)
@@ -653,9 +689,16 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
     for candidate in candidates:
         if candidate['action'] == 'prepare_template_inputs':
             key = (candidate.get('segment_id'), candidate.get('component_id'))
-            if (scene_action := handoffs.get(key, {}).get('scene_action')) is not None:
+            if key not in handoffs:
+                continue
+            candidate['portrait_design'] = portrait_design
+            candidate.update(_visual_layout_requirements(segments_by_id[key[0]]))
+            if (scene_action := handoffs[key].get('scene_action')) is not None:
                 candidate['scene_action'] = scene_action
-                candidate['next'] += ' 用 scene_action 的初态、落点和局部帧组织本镜首尾帧。'
+            candidate['next'] += (' 用同一组主体、取景、portrait_design 和实际字幕、小窗预留区构图首尾帧。'
+                                  '若有 scene_action，以它的初态、动作和局部落点帧安排画面。'
+                                  '关键文字落在对应物件的可见面，按口播在落定画面显示为实色并留出停留。'
+                                  '关键道具或屏内证据太小时，沿同一对象切近景，减少重复小字。')
     if actions or candidates or pending or errors or any((item or {}).get('status') != 'completed' for item in steps.values()):
         response = _summary(job, 'visual_direction', actions=actions, errors=errors,
             next='宿主可并行执行所列就绪项；错误项及其依赖暂停，回传生成结果或 realization 后继续。无需用户再次确认。')
@@ -679,7 +722,6 @@ def pending_native_actions(job, director: dict, treatment: dict) -> list:
     native_modules = {'lemo-wake': 'lemo_wake_adapter', 'video-talkcraft': 'talkcraft_skill_adapter',
                       'barty-motion-graphics': 'motion_native_skill_adapter', 'bang-motion': 'motion_native_skill_adapter',
                          'mg-styles-15': 'motion_native_skill_adapter', 'video-shotcraft': 'motion_native_skill_adapter', 'bb-video': 'motion_native_skill_adapter', **_creative_adapters()}
-    from edit.hd.tools.subtitles_v2 import subtitle_layout
     scenes = {(s.get('segment_id'), s.get('component_id')): s for s in treatment.get('scenes', [])}
     actions = []
     for segment in director['segments']:
@@ -698,8 +740,6 @@ def pending_native_actions(job, director: dict, treatment: dict) -> list:
             brief = module.validate_brief(payload)
             result_path = _path(job, brief['result_record_path'])
             if not result_path.exists() and not result_path.is_symlink():
-                composition = segment['visual_strategy'].get('composition', {})
-                zones, placement = subtitle_layout(segment['visual_strategy']['mode'], composition)
                 options = ({'approved_task_source': module.task_source(director, treatment, segment['segment_id'], cid)}
                            if dependency in _creative_adapters() else {})
                 if dependency != 'lemo-wake':
@@ -715,10 +755,7 @@ def pending_native_actions(job, director: dict, treatment: dict) -> list:
                     output.mkdir(parents=True, exist_ok=True)
                     action['output_directory'] = str(output)
                     action['next'] += ' The parent has prepared output_directory. Write the native media directly into it; prepare any authored subdirectory before capture_render.'
-                action['requirements']['parent_subtitle_layout'] = {'safe_zones': zones, 'placement': placement}
-                if composition.get('family') == 'aroll_with_overlay':
-                    from edit.hd.tools.segment_render import overlay_group_target
-                    action['requirements']['overlay_group_target'] = overlay_group_target()
+                action['requirements'].update(_visual_layout_requirements(segment))
                 actions.append(action)
             else:
                 module.inspect_result(job.job_dir, payload)
@@ -1118,7 +1155,15 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
                 if 'video' in startup.selected_channels(config):
                     return _summary(job, stage, actions=[{'action': 'provide_stage_input',
                         'stage': stage, 'fields': ['opening'],
-                        'required': 'Bind the approved one-second cover opening as opening.video'}])
+                        'required': 'Bind the approved one-second cover opening as opening.video.',
+                        'production': (
+                            'Use the approved dynamic opening style and channel. The default is layered contour '
+                            'paper cutouts from the whole approved 9:16 cover: preserve all recognizable people, '
+                            'title groups, props and scene elements. After the five fixed cover frames, stagger '
+                            'entries from different directions. Let the person and held props wobble together '
+                            'with decreasing amplitude, then settle for a clear view of the complete title. '
+                            'Supply a 1080x1920 silent 24-frame clip at 24fps. See the cover contract.'
+                        )}])
                 defaults = _json(SKILL / 'references/production-defaults.json')['opening']
                 opening = {'hold_frames': defaults['static_hold_frames'],
                     'transition_frames': defaults['transition_frames'],

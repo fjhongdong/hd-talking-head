@@ -500,13 +500,15 @@ class FormalSubtitleContractTests(unittest.TestCase):
             self.assertLessEqual(len(cue["text"]), 14)
         broll_cues = [cue for cue in plan["cues"] if cue["segment_id"] == "seg-002"]
         self.assertTrue(broll_cues)
-        self.assertTrue(all(cue["box"]["x"] + cue["box"]["width"] <= 735 for cue in broll_cues))
-        self.assertTrue(all(cue["box"]["y"] >= 1390 for cue in broll_cues))
-        self.assertTrue(all(cue["box"]["y"] == 1462 and cue["box"]["height"] == 230 for cue in broll_cues))
-        self.assertTrue(all(cue["bottom"] == 228 for cue in renderer_cues if cue["cue_id"] in {item["id"] for item in broll_cues}))
-        self.assertTrue(all(cue["bottom"] == 350 for cue in renderer_cues if cue["cue_id"] not in {item["id"] for item in broll_cues}))
-        self.assertTrue(all(cue["box"]["y"] + cue["box"]["height"] <= cue["safe_zones"]["subtitle"]["y"] + cue["safe_zones"]["subtitle"]["height"] for cue in broll_cues))
-        self.assertTrue(all(cue["placement"] == "above_avatar" for cue in renderer_cues if cue["cue_id"] in {item["id"] for item in broll_cues}))
+        native_by_id = {cue["cue_id"]: cue for cue in renderer_cues}
+        for cue in broll_cues:
+            face, box = cue["safe_zones"]["face"], cue["box"]
+            center_y = face["y"] + face["height"] / 2
+            self.assertLessEqual(box["x"] + box["width"] + 8, face["x"])
+            self.assertAlmostEqual(box["y"] + box["height"] / 2, center_y, delta=0.5)
+            native = native_by_id[cue["id"]]
+            self.assertEqual((native["placement"], native["center_y"]), ("beside_avatar", center_y))
+        self.assertTrue(all(cue["bottom"] == 350 for cue in renderer_cues if cue["placement"] == "standard"))
 
     def test_right_avatar_uses_two_line_card_in_its_actual_left_space(self) -> None:
         plan = copy.deepcopy(self.visual_plan)
@@ -519,11 +521,11 @@ class FormalSubtitleContractTests(unittest.TestCase):
             renderer_cues=rendered)
         broll = [cue for cue in result["cues"] if cue["segment_id"] == "seg-002"]
         self.assertTrue(broll)
-        self.assertTrue(all(cue["box"] == {"x":80,"y":1462,"width":584,"height":230}
+        self.assertTrue(all(cue["box"] == {"x":80,"y":1421,"width":584,"height":230}
                             for cue in broll))
         self.assertTrue(all(cue["box"]["x"] + cue["box"]["width"] + 8 <= 672 for cue in broll))
         ids = {cue["id"] for cue in broll}
-        self.assertTrue(all(cue["width"] == 584 and cue["bottom"] == 228
+        self.assertTrue(all(cue["width"] == 584 and cue["center_y"] == 1536
                             for cue in rendered if cue["cue_id"] in ids))
         self.assertEqual("".join(cue["text"] for cue in result["cues"]),
                          "".join(cue["text"] for cue in self._plan()["cues"]))
@@ -538,7 +540,7 @@ class FormalSubtitleContractTests(unittest.TestCase):
         subtitles_v2.build_render_plan(records=self.records, words=self.words,
             timeline=self.timeline, visual_plan=plan, keyword_index=self.keywords,
             renderer_cues=renderer_cues)
-        broll = [c for c in renderer_cues if c["placement"] == "above_avatar"]
+        broll = [c for c in renderer_cues if c["placement"] == "reserved"]
         self.assertTrue(broll)
         self.assertTrue(all(c["bottom"] == 136 for c in broll))
         self.assertTrue(all(c["bottom"] == 350 for c in renderer_cues if c["placement"] == "standard"))

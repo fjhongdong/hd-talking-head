@@ -617,7 +617,7 @@ def _transcribe_with_video_use(
     invocation: dict[str, Any],
     duration: float,
     *,
-    word_timing_review: dict[str, Any] | None = None,
+    word_timing_review: dict[str, Any] | list[dict[str, Any]] | None = None,
 ) -> tuple[list[transcribe.Word], dict[str, Any]]:
     transcriber = _video_use_entrypoint(job, VIDEO_USE_TRANSCRIBER)
     if not isinstance(result_path, Path):
@@ -635,64 +635,73 @@ def _transcribe_with_video_use(
     ):
         raise SpeechEditV2Error("video-use invocation does not match this source")
     payload = contract_artifacts.read_json_artifact(result_path)
-    timing_review = None
+    timing_reviews = []
     if word_timing_review is not None:
-        review = word_timing_review
-        if type(review) is not dict or set(review) != {
-            "source_sha256", "result_sha256", "event_index", "text", "start", "end",
-        }:
-            raise SpeechEditV2Error("word timing review is invalid")
-        events = payload.get("words") if type(payload) is dict else None
-        index = review["event_index"]
-        if (
-            review["source_sha256"] != invocation["source_sha256"]
-            or review["result_sha256"] != invocation["result_sha256"]
-            or type(events) is not list or type(index) is not int
-            or not 0 <= index < len(events)
-        ):
-            raise SpeechEditV2Error("word timing review does not match this source")
-        event = events[index]
-        if (
-            type(event) is not dict or event.get("type") != "word"
-            or type(event.get("text")) is not str or not event["text"].strip()
-            or _punctuation_or_space(event["text"]) or review["text"] != event["text"]
-            or any(type(event.get(key)) not in (int, float)
-                   or not math.isfinite(event[key]) for key in ("start", "end"))
-            or event["start"] != event["end"]
-        ):
-            raise SpeechEditV2Error("word timing review requires the exact zero-duration word")
-        if (
-            any(type(review[key]) not in (int, float)
-                or not math.isfinite(review[key]) for key in ("start", "end"))
-            or not 0 <= review["start"] <= event["start"] <= review["end"] <= duration
-            or review["end"] <= review["start"]
-        ):
-            raise SpeechEditV2Error("word timing review interval is invalid")
-        for neighbor_index, neighbor in enumerate(events):
-            if (neighbor_index == index or type(neighbor) is not dict
-                    or neighbor.get("type") != "word"
-                    or any(type(neighbor.get(key)) not in (int, float)
-                           or not math.isfinite(neighbor[key]) for key in ("start", "end"))
-                    or neighbor["end"] <= neighbor["start"]):
-                continue
-            if (neighbor_index < index and neighbor["end"] > review["start"]
-                    or neighbor_index > index and neighbor["start"] < review["end"]):
-                raise SpeechEditV2Error("word timing review overlaps a timed word")
-        timing_review = {
-            **copy.deepcopy(review),
-            "source": "local_pcm_review",
-            "raw_event": copy.deepcopy(event),
-            "raw_scribe_unchanged": True,
-        }
+        reviews = word_timing_review if type(word_timing_review) is list else [word_timing_review]
+        if not reviews:
+            raise SpeechEditV2Error("word timing review is empty")
         payload = copy.deepcopy(payload)
-        payload["words"][index].update(start=review["start"], end=review["end"])
+        reviewed_indices: set[int] = set()
+        for review in reviews:
+            if type(review) is not dict or set(review) != {
+                "source_sha256", "result_sha256", "event_index", "text", "start", "end",
+            }:
+                raise SpeechEditV2Error("word timing review is invalid")
+            events = payload.get("words") if type(payload) is dict else None
+            index = review["event_index"]
+            if (
+                review["source_sha256"] != invocation["source_sha256"]
+                or review["result_sha256"] != invocation["result_sha256"]
+                or type(events) is not list or type(index) is not int
+                or not 0 <= index < len(events)
+            ):
+                raise SpeechEditV2Error("word timing review does not match this source")
+            if index in reviewed_indices:
+                raise SpeechEditV2Error("word timing review repeats an event")
+            event = events[index]
+            if (
+                type(event) is not dict or event.get("type") != "word"
+                or type(event.get("text")) is not str or not event["text"].strip()
+                or _punctuation_or_space(event["text"]) or review["text"] != event["text"]
+                or any(type(event.get(key)) not in (int, float)
+                       or not math.isfinite(event[key]) for key in ("start", "end"))
+                or event["start"] != event["end"]
+            ):
+                raise SpeechEditV2Error("word timing review requires the exact zero-duration word")
+            if (
+                any(type(review[key]) not in (int, float)
+                    or not math.isfinite(review[key]) for key in ("start", "end"))
+                or not 0 <= review["start"] <= event["start"] <= review["end"] <= duration
+                or review["end"] <= review["start"]
+            ):
+                raise SpeechEditV2Error("word timing review interval is invalid")
+            for neighbor_index, neighbor in enumerate(events):
+                if (neighbor_index == index or type(neighbor) is not dict
+                        or neighbor.get("type") != "word"
+                        or any(type(neighbor.get(key)) not in (int, float)
+                               or not math.isfinite(neighbor[key]) for key in ("start", "end"))
+                        or neighbor["end"] <= neighbor["start"]):
+                    continue
+                if (neighbor_index < index and neighbor["end"] > review["start"]
+                        or neighbor_index > index and neighbor["start"] < review["end"]):
+                    raise SpeechEditV2Error("word timing review overlaps a timed word")
+            timing_reviews.append({
+                **copy.deepcopy(review),
+                "source": "local_pcm_review",
+                "raw_event": copy.deepcopy(event),
+                "raw_scribe_unchanged": True,
+            })
+            reviewed_indices.add(index)
+            payload["words"][index].update(start=review["start"], end=review["end"])
     protected_groups: list[dict[str, Any]] = []
     words, merged = _normalize_video_use_words(payload, duration, protected_groups=protected_groups)
     runtime = {"engine": "video-use/elevenlabs-scribe", "invocation": invocation,
                "merged_zero_duration_events": merged,
                "protected_zero_duration_groups": protected_groups}
-    if timing_review is not None:
-        runtime["word_timing_review"] = timing_review
+    if timing_reviews:
+        runtime["word_timing_review"] = (
+            timing_reviews if type(word_timing_review) is list else timing_reviews[0]
+        )
     return words, runtime
 
 
@@ -701,7 +710,7 @@ def prepare_transcription(
     *,
     video_use_result: Path,
     invocation: dict[str, Any],
-    word_timing_review: dict[str, Any] | None = None,
+    word_timing_review: dict[str, Any] | list[dict[str, Any]] | None = None,
 ) -> Path:
     state.require_runnable(job, "speech_cleanup")
     video = _input(job, "video")

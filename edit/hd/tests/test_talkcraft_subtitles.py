@@ -73,12 +73,12 @@ class TalkCraftSubtitleAdapterTests(unittest.TestCase):
               }});
               const results = [];
               for (const text of ['项目材料', 'iiiiiiiiiiii', '中华人民共和国国家安全法', 'WWWWWWWWWWWW']) {{
-                const inputProps = {{schema_version: 2,
+                const inputProps = {{schema_version: 3,
                   canvas: {{width:1080,height:1920,fps:24,frames:48}}, cues: [{{
                     cue_id:'cue-capacity',start:0.1,end:1.9,text,
                     words:[{{start:0.1,end:1.9,text_start:0,text_end:text.length}}],
                     emphasis:{{text_start:0,text_end:text.length,start:0.1,end:1.9}},
-                    placement:'above_avatar',bottom:228,width:584,long_keyword:false,
+                    placement:'beside_avatar',center_y:1536,width:584,long_keyword:false,
                   }}]}};
                 try {{
                   const composition = await selectComposition({{serveUrl,id:'TalkCraftSubtitles',inputProps}});
@@ -247,10 +247,10 @@ class TalkCraftSubtitleAdapterTests(unittest.TestCase):
     def test_renderer_binding_requires_the_actual_broll_card_width(self) -> None:
         cue = {"id":"cue-1", "start":0.0, "end":0.5, "text":"测试",
                "emphasis_words":[], "safe_zones":{"face":{"x":672,"y":1372,"width":328,"height":328}},
-               "box":{"x":80,"y":1462,"width":584,"height":230}, "bottom":228}
-        rendered = talkcraft_subtitles.cue_input(cue, [{"text":"测试","start":0.0,"end":0.5}],
-                                                placement="above_avatar")
+               "box":{"x":80,"y":1421,"width":584,"height":230}}
+        rendered = talkcraft_subtitles.cue_input(cue, [{"text":"测试","start":0.0,"end":0.5}])
         self.assertEqual(rendered["width"], 584)
+        self.assertEqual(rendered["center_y"], 1536)
         plan = {"canvas":{"width":1080,"height":1920,"fps":24,"frames":24}, "cues":[cue]}
         identity = {"id":"renderer"}
         payload = {"schema_version":4, "render_plan":plan,

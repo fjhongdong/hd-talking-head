@@ -703,7 +703,7 @@ def _revision_selection_locks(selection, beats, job_dir, director, treatment):
     if any(key not in changes for key, beat in current.items()
            if beat.get("semantic_row_id") in changed_rows):
         raise ValueError("every changed adjustable component needs the user's selected candidate")
-    editable = {"components", "semantic", "visual_task", "required_content"}
+    editable = {"components", "semantic", "visual_task", "overlay_action", "required_content"}
     for row_id, old_row in old_rows.items():
         after = new_rows[row_id]
         if row_id in changed_rows:
