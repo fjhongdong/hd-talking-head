@@ -248,13 +248,13 @@ def native_task(job, recipe, component, brief_path, *, approved_task_source, def
         'materials':[str(path(job.job_dir,m['job_path'])) for m in b['materials']],
         'result_record_path':b['result_record_path'],
         'next': ('Read the original Lemo Animi Skill and selected material style. Initialize the isolated Job project '
-            'with the original scripts/init_film.py <project_directory> --style <selected-style> --dur 14 '
-            '--size portrait --name film --lang zh. The original initializer requires at least 14 seconds. '
+            'with scripts/lemo_animi_native_adapter.py --job-dir <job_dir> --brief <brief_path> --init-project. '
+            'This runs the original initializer and sets the exact parent clock. '
             'Author the native film template using the confirmed meaning, word anchors and authorized assets. '
             'The parent supplies narration and subtitles; do not synthesize audio or run an unrelated review workflow. '
-            'After scaffolding, set sound.json dur and the authored timesheet to the approved frame count rounded '
-            'up to a full native drawing hold. For example, with an on-twos style, 47 approved frames need 48 '
-            'native frames; the runtime trims the extra final frame. Leave main, _render_pic, draw and post '
+            'Keep ON = 1 in tools/film.py and use animi.Timesheet(fps=FPS, on=ON, ...) '
+            'in build(). Set sound.json dur and the authored timesheet to the exact approved frame count at 24 fps. '
+            'Animate motion at each drawing; author any intentional holds explicitly. Leave main, _render_pic, draw and post '
             'from the native template intact and author only its settings, load, SHOTS/build and render. '
             'Run scripts/lemo_animi_native_adapter.py --job-dir <job_dir> --brief <brief_path> --capture-render, '
             'then --job-dir <job_dir> --brief <brief_path> --publish --call <returned-call-path>.')}
@@ -285,6 +285,24 @@ def project_files(root, directory):
 
 def authored_sources(brief, call):
     return call['project_files']
+
+
+def initialize_project(job_dir, brief_path):
+    job = _execution_job(job_dir)
+    root = Path(job_dir).resolve(strict=True)
+    brief_path = Path(brief_path).resolve(strict=True)
+    brief_path.relative_to(root)
+    payload = brief_path.read_bytes()
+    b = validate_brief(payload)
+    if b['job_id'] != job.job_id:
+        raise ValueError('Lemo Animi task belongs to another Job')
+    _inputs(root, b)
+    from edit.hd.tools.visual_confirmation import require_native_dispatch
+    require_native_dispatch(job, DEPENDENCY_ID, brief_path, payload=payload)
+    source_root()
+    from lemo_animi_native_runtime import initialize_scene
+    return initialize_scene(SKILL, path(root, b['project_directory']),
+                            style_id=b['template_id'], frames=b['composition']['frames'])
 
 
 def capture_render(job_dir, brief_path, argv=None, *, native_preparations=None):
@@ -337,7 +355,11 @@ def _verify_call(root, b, payload, call):
     native_output = Path(native.get('native_output', '')).resolve()
     native_frames = native.get('native_frames')
     style_path = source_root() / 'plugin/skills/lemo-animi/styles' / b['template_id'] / 'style.json'
-    hold = json.loads(style_path.read_bytes())['preset'].get('on', 2)
+    style_hold = json.loads(style_path.read_bytes())['preset'].get('on', 2)
+    from lemo_animi_native_runtime import project_hold
+    hold = project_hold(directory / 'tools/film.py',
+                        source_root() / 'plugin/skills/lemo-animi/scripts/film_template.py',
+                        style_hold, historical=True)
     expected_frames = b['composition']['frames']
     if (type(native_frames) is not int or type(hold) is not int or hold < 1
             or not expected_frames <= native_frames < expected_frames + hold
@@ -425,12 +447,14 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--skill-root',type=Path);p.add_argument('--project-root',type=Path,default=SKILL)
     p.add_argument('--dependency-id',default=DEPENDENCY_ID,choices=[DEPENDENCY_ID]);p.add_argument('--brief',type=Path)
     p.add_argument('--job-dir',type=Path,default=os.environ.get('BROLL_JOB_DIR'));p.add_argument('--capture-render',action='store_true')
+    p.add_argument('--init-project',action='store_true')
     p.add_argument('--argv-json');p.add_argument('--publish',action='store_true');p.add_argument('--call',type=Path)
     p.add_argument('--probe',action='store_true');p.add_argument('--media-manifest',type=Path);p.add_argument('--output',type=Path)
     a=p.parse_args()
     if a.probe:
         check_runtime(a.project_root);print(json.dumps({'schema_version':1,'dependency_id':DEPENDENCY_ID,'entrypoint':ENTRY,'producer_version':VERSION,
             'adapter_identity':{'adapter_type':'ReferenceProcessAdapter','approved_executor':'reference_adapter','primary_renderer':'Python'}}))
+    elif a.init_project: print(initialize_project(a.job_dir,a.brief))
     elif a.capture_render: print(capture_render(a.job_dir,a.brief,json.loads(a.argv_json) if a.argv_json else None))
     elif a.publish: print(publish_completed(a.job_dir,a.brief,a.call))
     else:

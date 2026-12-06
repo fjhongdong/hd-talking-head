@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 
 SOURCE_PIN = "13f11846500b184ff53aaaa2023b723b01ea6f3e"
 STYLES = frozenset({"clay", "papercraft", "tin", "felt", "cardboard", "wood", "crochet", "fabric"})
@@ -73,11 +74,76 @@ def _native_template(script, template):
     return authored
 
 
+def project_hold(script, template, style_hold=None, *, historical=False, tree=None):
+    """Read the actual authored clock; old completed template projects keep their style clock."""
+    tree = tree or _native_template(script, template)
+    assignments = [node for node in tree.body if isinstance(node, ast.Assign)
+                   and any(isinstance(t, ast.Name) and t.id == 'ON' for t in node.targets)]
+    if len(assignments) != 1:
+        raise ValueError('Lemo Animi project must define one native drawing clock')
+    value = assignments[0].value
+    if isinstance(value, ast.Constant) and type(value.value) is int and value.value == 1:
+        hold = 1
+    else:
+        original = ast.parse(template.read_text(encoding='utf-8'))
+        original_on = next(node.value for node in original.body if isinstance(node, ast.Assign)
+                           and any(isinstance(t, ast.Name) and t.id == 'ON' for t in node.targets))
+        explicit_style_hold = (isinstance(value, ast.Constant) and type(value.value) is int
+                               and value.value == style_hold)
+        if not historical or not (ast.dump(value) == ast.dump(original_on) or explicit_style_hold):
+            raise ValueError('Lemo Animi new projects must set ON = 1')
+        if type(style_hold) is not int or style_hold < 1:
+            raise ValueError('Lemo Animi historical style clock is invalid')
+        hold = style_hold
+    build = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'build')
+    clocks = [node for node in ast.walk(build) if isinstance(node, ast.Call)
+              and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+              and node.func.value.id == 'animi' and node.func.attr == 'Timesheet']
+    if not historical:
+        def uses(keyword, name):
+            return any(k.arg == keyword and isinstance(k.value, ast.Name) and k.value.id == name
+                       for k in clocks[0].keywords)
+        if len(clocks) != 1 or not uses('on', 'ON') or not uses('fps', 'FPS'):
+            raise ValueError('Lemo Animi timesheet must use fps=FPS and on=ON')
+    return hold
+
+
 def _probe(path, ffprobe):
     result = subprocess.run([ffprobe, "-v", "error", "-show_entries",
                              "stream=codec_type,width,height,r_frame_rate,nb_frames,pix_fmt", "-of", "json", str(path)],
                             check=True, capture_output=True, text=True)
     return json.loads(result.stdout)["streams"]
+
+
+def initialize_scene(skill_root, project_directory, *, style_id, frames):
+    """Initialize a new native project with the exact parent clock."""
+    ready = check_runtime(skill_root)
+    _, source, scripts, runtime = _paths(skill_root)
+    if style_id not in STYLES or not (source / 'styles' / style_id / 'style.json').is_file():
+        raise ValueError('Lemo Animi requires an installed native style')
+    if type(frames) is not int or frames < 1:
+        raise ValueError('Lemo Animi requires a positive exact frame count')
+    project = Path(project_directory)
+    if project.exists() or project.is_symlink():
+        raise FileExistsError(project)
+    project.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix='.lemo-init-', dir=project.parent) as work:
+        scaffold = Path(work) / 'project'
+        command = [ready['python'], '-B', str(scripts / 'init_film.py'), str(scaffold), '--style', style_id,
+                   '--dur', '14', '--size', 'portrait', '--name', 'film', '--lang', 'zh']
+        subprocess.run(command, env=_environment(scripts, runtime), check=True, capture_output=True, text=True)
+        film = scaffold / 'tools/film.py'
+        authored = film.read_text(encoding='utf-8')
+        old = "ON = STYLE.get('on', 2)"
+        if authored.count(old) != 1:
+            raise ValueError('Lemo Animi native clock setting differs from its template')
+        film.write_text(authored.replace(old, 'ON = 1', 1), encoding='utf-8')
+        sound = scaffold / 'sound.json'
+        sheet = json.loads(sound.read_text(encoding='utf-8'))
+        sheet['dur'] = frames / 24
+        sound.write_text(json.dumps(sheet, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        scaffold.rename(project)
+    return project
 
 
 def render_scene(skill_root, project_directory, output_path, *, style_id, frames):
@@ -93,6 +159,7 @@ def render_scene(skill_root, project_directory, output_path, *, style_id, frames
     tree = _native_template(script, scripts / "film_template.py")
     if _setting(tree, "STYLE_ID") != style_id or _setting(tree, "SIZE") != "portrait" or _setting(tree, "FPS") != 24:
         raise ValueError("Lemo Animi project style, portrait canvas or clock differs from its selected task")
+    hold = project_hold(script, scripts / 'film_template.py', tree=tree)
     name = _setting(tree, "NAME")
     if not isinstance(name, str) or not name or Path(name).name != name:
         raise ValueError("Lemo Animi project output name is invalid")
@@ -119,35 +186,20 @@ def render_scene(skill_root, project_directory, output_path, *, style_id, frames
         raise ValueError("Lemo Animi native result is not a silent video")
     video = streams[0]
     native_frames = int(video.get("nb_frames", 0))
-    hold = json.loads((source / "styles" / style_id / "style.json").read_text())["preset"].get("on", 2)
     if (video.get("width"), video.get("height"), video.get("r_frame_rate")) != (1080, 1920, "24/1"):
         raise ValueError(f"Lemo Animi native output differs from the approved portrait clock: {video}")
-    if type(hold) is not int or hold < 1 or not frames <= native_frames < frames + hold:
+    if native_frames != frames:
         raise ValueError(f"Lemo Animi native frame count does not cover the approved window: {video}")
     with native.open("rb") as stream:
         native_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    trim_command = None
-    if native_frames != frames:
-        trimmed = destination.with_name(destination.stem + ".trimmed.tmp.mp4")
-        if trimmed.exists():
-            raise ValueError("Lemo Animi trimmed output already exists")
-        trim_command = [ready["ffmpeg"], "-v", "error", "-nostdin", "-i", str(native), "-frames:v", str(frames),
-                        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart",
-                        "-n", str(trimmed)]
-        subprocess.run(trim_command, check=True, capture_output=True, text=True)
-        trimmed_streams = _probe(trimmed, ready["ffprobe"])
-        if len(trimmed_streams) != 1 or int(trimmed_streams[0].get("nb_frames", 0)) != frames:
-            raise ValueError("Lemo Animi output could not be trimmed to the approved frame count")
-        trimmed.replace(destination)
-    elif native != destination.resolve():
-        with native.open("rb") as source_stream, destination.open("xb") as dest_stream:
-            shutil.copyfileobj(source_stream, dest_stream)
+    with native.open("rb") as source_stream, destination.open("xb") as dest_stream:
+        shutil.copyfileobj(source_stream, dest_stream)
     with destination.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     return {"status": "rendered", "style_id": style_id, "source_path": str(source), "frames": frames,
             "width": 1080, "height": 1920, "fps": 24, "native_output": str(native),
             "command": command, "renderer": "lemo-animi/film_template.py", "sha256": digest,
             "native_frames": native_frames, "native_hold": hold, "native_sha256": native_sha256,
-            "trim_command": trim_command,
+            "trim_command": None,
             "stdout": result.stdout, "stderr": result.stderr}

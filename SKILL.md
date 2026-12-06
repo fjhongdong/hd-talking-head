@@ -18,7 +18,7 @@ description: 将用户提供的口播视频和文稿整理、剪辑、制作视�
 1. 按[文稿与时间](references/stage-contracts.md#文稿与时间)校对实际口播，剪除口误和异常停顿，保留开场白、自然呼吸和原声音画时钟。
 2. 按[动效数量与节奏](references/visual-quality-contract.md#动效数量与节奏)从剪后口播找出能独立拍清的变化，分别定贴片与 B-roll 的数量。选模板前先定本片统一的造型、材质与跨镜共用物件，并按[画面多样性](references/visual-quality-contract.md#画面多样性)安排各镜的场景、景别和动作。每项 `visual_task` 写出能看见的场景、人物或道具、触发、动作过程与结果。贴片用 `overlay_action`，有动作的 B-roll 用组件的 `scene_action`。先把主体、对照物和必要文字放进竖屏构图，短提示随对应物件或结果出现。按口播词锚安排起势、落定和停留，再匹配一次。在适配的候选里先最大化渠道、再最大化模板，最后校时。
 3. 把完整动效清单和费用直接发在当前聊天正文，再请用户确认。逐条列编号、类型、时间、画面与动作、渠道、模板及新增生成。优先使用阶段返回的 `visual_list_markdown`。已有明确确认的本地清单可按[接续入口](references/stage-runner.md#接续已确认的本地清单)登记。新增付费调用先核对[当前授权](references/visual-assets-preflight.md#清单与授权)。
-4. 首次制作按[动效创作要求](references/visual-quality-contract.md#动效创作要求)直接使用动作和镜头局部帧，先摆好起点、关键互动与落定画面，再用同一主体的运动连起来。关键道具和需阅读的手机区域在生成时直接用近景或特写给足尺寸与稳定停留，主字按口播时机提前完成实色。原生 Skill 使用[首次制作交接](references/native-motion-call-contract.md)提供的最终画幅、字号和本镜字幕或小窗安全区定尺度，字幕、头像和贴片排版沿用现有合成器。
+4. 首次制作按[动效创作要求](references/visual-quality-contract.md#动效创作要求)用镜头局部帧摆好起点、真实触发、过渡和可见结果。让观众看见点中对应按钮、手与物件接触、固定遮挡与后来揭示的先后。用关键道具或界面的近景定尺度，必要的[短提示](references/motion-text-readability.md#短提示与切镜)随对象出现并留足稳定读期。原生 Skill 使用[首次制作交接](references/native-motion-call-contract.md)的画幅、字号、本镜字幕和小窗安全区，贴片摆位沿用现有合成器。
 5. 由 `run.py run_stage` 完成正式字幕、带编号的合成，发本 Job 的待确认视频供用户观看。按原编号[局部返修](references/visual-revision-reuse.md)。用户确认后在[统一交付目录](references/stage-runner.md#统一交付目录)发布一份 `成片.mp4` 和两张封面，收口同一任务的旧成片副本。
 
 生产阶段的技术检查、交付和用户人工终验统一按[阶段合同](references/stage-contracts.md#制作交付与状态)。用户明确要求单独确认封面时，按[封面合同](references/cover-contract.md)展示并等待本期采用意见。
