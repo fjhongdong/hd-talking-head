@@ -2540,7 +2540,7 @@ def _validate_motion_realization(root, frozen, frozen_treatment, director, treat
     """
     keys = {(s['segment_id'], cid) for s in frozen['segments']
             for cid, binding in s.get('bindings', {}).items()
-            if binding.get('dependency_id') in MOTION_CREATION}
+            if binding.get('dependency_id') in MOTION_CREATION and binding.get('brief_sha256')}
     current, actual = copy.deepcopy(director), copy.deepcopy(treatment)
     if not keys:
         return current, actual
@@ -2708,7 +2708,7 @@ def _registered_native_revision(root, stage, key, target):
     return False
 
 
-def _verify_native_revision_origin(root, frozen, key, submitted, scene):
+def _verify_native_revision_origin(root, frozen, key, submitted, scene, *, placement_verified=False):
     """Bind a native repair to the actual prior frozen realization, never just a version label."""
     from . import state
     ref = scene['native_revision_from']
@@ -2725,13 +2725,27 @@ def _verify_native_revision_origin(root, frozen, key, submitted, scene):
     old = next(s for s in previous['segments'] if s['segment_id'] == key[0])
     old_binding, new_binding = old['bindings'][key[1]], submitted['bindings'][key[1]]
     unchanged = old_binding == new_binding
+    comparison_origin = copy.deepcopy(old_binding)
+    comparison_binding = copy.deepcopy(new_binding)
+    if (old_binding.get('brief_sha256') != new_binding.get('brief_sha256')
+            and 'canvas_translation' not in new_binding['invocation_record']):
+        # A newly authored full-canvas layer can set its own layout.
+        comparison_origin['invocation_record'].pop('canvas_translation', None)
+    if placement_verified:
+        invocation = comparison_binding['invocation_record']
+        invocation.pop('canvas_translation')
+        old_placement = old_binding['invocation_record'].get('canvas_translation')
+        if old_placement is not None:
+            invocation['canvas_translation'] = old_placement
+    placement_only = placement_verified and not unchanged and comparison_binding == old_binding
     compared = copy.deepcopy(submitted)
     compared['strategy_revision'] = old['strategy_revision']
     if (submitted['strategy_revision'] != old['strategy_revision'] + (0 if unchanged else 1)
             or _core({'segments': [compared]}) != _core({'segments': [old]})
-            or (not unchanged and old_binding.get('brief_sha256') == new_binding.get('brief_sha256'))
-            or {k: v for k, v in old_binding.items() if k not in {'brief_sha256', 'verification_id'}}
-               != {k: v for k, v in new_binding.items() if k not in {'brief_sha256', 'verification_id'}}):
+            or (not unchanged and not placement_only
+                and old_binding.get('brief_sha256') == new_binding.get('brief_sha256'))
+            or {k: v for k, v in comparison_origin.items() if k not in {'brief_sha256', 'verification_id'}}
+               != {k: v for k, v in comparison_binding.items() if k not in {'brief_sha256', 'verification_id'}}):
         raise VisualConfirmationError('native implementation must reuse its registered version or advance a changed input exactly once')
 
 
@@ -3802,7 +3816,33 @@ def _validate_draft_against_source(root, proposal, director, treatment, *, nativ
     """Bind execution to authorized timing, creative inputs, routes and budget."""
     frozen = _read(_exact(root, proposal["inputs"]["director"]))
     original = _read(_exact(root, proposal["inputs"]["treatment"]))
-    if _core(director) != _core(frozen):
+    comparison = _core(director)
+    frozen_core = _core(frozen)
+    verified_placements = set()
+    if comparison != frozen_core:
+        previous = {segment["segment_id"]: segment for segment in frozen["segments"]}
+        for segment, core in zip(director["segments"], comparison):
+            sid = segment["segment_id"]
+            prior = previous.get(sid)
+            if prior is None or segment.get("strategy_revision") == prior.get("strategy_revision"):
+                continue
+            repairs = [scene for scene in treatment.get("scenes", [])
+                       if scene.get("segment_id") == sid and scene.get("native_revision_from") is not None]
+            if len(repairs) != 1:
+                continue
+            repair = repairs[0]
+            cid = repair.get("component_id")
+            binding = segment.get("bindings", {}).get(cid, {})
+            if binding.get("dependency_id") not in MOTION_CREATION:
+                continue
+            key = (sid, cid)
+            if binding.get("invocation_record", {}).get("canvas_translation") is not None:
+                _validate_canvas_translation(root, director, treatment, key)
+                verified_placements.add(key)
+            _verify_native_revision_origin(root, frozen, key, segment, repair,
+                                           placement_verified=key in verified_placements)
+            core["strategy_revision"] = prior.get("strategy_revision")
+    if comparison != frozen_core:
         raise VisualConfirmationError("execution changed authorized segment timing or visual plan")
     for field in ("semantic_lists", "motion_matches", "motion_queries", "generation_plan", "numbering_scope_id", "beat_sheet"):
         if treatment.get(field) != original.get(field):
@@ -3839,6 +3879,7 @@ def _validate_draft_against_source(root, proposal, director, treatment, *, nativ
             if any(current.get(key) != binding[key] for key in route_fields if key in binding):
                 raise VisualConfirmationError("execution changed authorized source channel or template")
             if (current.get('invocation_record', {}).get('canvas_translation') is not None
+                    and (segment['segment_id'], cid) not in verified_placements
                     and (native_targets is None or (segment['segment_id'], cid) in native_targets)):
                 _validate_canvas_translation(root, director, treatment, (segment['segment_id'], cid))
     _validate_authorized_native_inputs(root, proposal, frozen, original, director, treatment, targets=native_targets,

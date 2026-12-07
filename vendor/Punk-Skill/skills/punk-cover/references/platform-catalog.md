@@ -19,7 +19,7 @@ cover or thumbnail dimensions.
 | --- | --- | ---: | ---: | --- | --- |
 | 小红书 | Xiaohongshu | `3:4` | `3:4` | 当前生图工具支持此比例。 | Exact supported ratio. |
 | 微信公众号 | WeChat public account | `2.35:1` | `21:9` | 只能生成最接近的比例。 | Only the closest supported ratio can be generated. |
-| X | X | `5:2` | `21:9` | 只能生成最接近的比例。 | Only the closest supported ratio can be generated. |
+| X | X | `5:2` | `21:9` | 封面交付 5:2，预览中央 2:1 裁切。 | Export 5:2 and check the centered 2:1 preview. |
 | Instagram 方形贴文 | Instagram square post | `1:1` | `1:1` | 当前生图工具支持此比例。 | Exact supported ratio. |
 | Instagram 竖版贴文 | Instagram portrait post | `4:5` | `3:4` | 只能生成最接近的比例。 | Only the closest supported ratio can be generated. |
 | Instagram 横版贴文 | Instagram landscape post | `1.91:1` | `16:9` | 只能生成最接近的比例。 | Only the closest supported ratio can be generated. |
@@ -47,7 +47,7 @@ cover or thumbnail dimensions.
    ratio}）。” or “Only the closest supported ratio can be generated: {generation
    ratio} (requested: {requested ratio}).”
 5. Use the resolved generation ratio everywhere the image tool needs an aspect
-   ratio. Keep the requested ratio only as an explanatory field.
+   ratio. For default X covers, use the requested 5:2 ratio for the final export as described in SKILL.md. For other platforms, retain the requested ratio as an explanatory field.
 6. Do not describe the resolved ratio as meeting a platform's cover-size
    standard. It is simply the closest ratio available to the image tool.
 7. For a custom unsupported ratio, apply the same nearest-ratio rule instead of

@@ -2802,7 +2802,7 @@ class MotionRealizationBoundaryTests(unittest.TestCase):
         director, treatment = copy.deepcopy(frozen), copy.deepcopy(old)
         director['segments'][0]['bindings']['component-1'].update(binding)
         target = {'target_id': 'parent-chat-label', 'content_ref': label['content_ref'], 'span': [0, 2], 'role': 'body',
-                  'region': {'x': 120, 'y': 180, 'width': 240, 'height': 96}, 'windows': [{'start': .25, 'end': .75}]}
+                  'region': {'x': 120, 'y': 260, 'width': 240, 'height': 96}, 'windows': [{'start': .25, 'end': .75}]}
         treatment['motion_readability'] = [{'segment_id': 'seg-001', 'component_id': 'component-1', 'targets': [target]}]
         evidence = [{'step_id': 'image', 'media': [vc._record(self.root, png)]}]
         with mock.patch.object(vc, 'planned_generation_targets', return_value={('seg-001', 'component-1')}), \

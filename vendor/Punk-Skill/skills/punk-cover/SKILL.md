@@ -33,6 +33,10 @@ When the selected style metadata declares `text_policy: none`, its no-text rule 
 
 Accept `古典油画 · 极简视觉隐喻`, `Classical Oil Painting Minimal Metaphor`, its style ID, or a complete matching classical-oil-painting/pure-white/text-free metaphor brief as explicit selection. Read its `META.md` and `STYLE.md`. For this explicitly selected style only, if neither platform nor ratio is supplied, use its default requested ratio `5:2` without a platform question, then apply the existing ratio-resolution/disclosure rules. Explicit platform, ratio, or dimensions take precedence. Article-only input without a selected style keeps the usual confirmation gate.
 
+Resolve a named style plus 纯图版, 无字版, image-only, or text-free to its catalogued `-text-free` variant when available. The unsuffixed style name keeps its original treatment. Follow the selected variant’s own visual composition and omit every typography field.
+
+For `literary-painterly-realism` (文学写实油画), use its META.md and STYLE.md, choose the format autonomously when unspecified, and generate the original wordless cover directly once an article or title is available. Do not display the prompt or analysis.
+
 ## Resources
 
 - Read `references/style-catalog.md` to list or choose cover styles.
@@ -44,6 +48,12 @@ Accept `古典油画 · 极简视觉隐喻`, `Classical Oil Painting Minimal Met
 - Only expose styles whose `META.md` metadata has `outputs` containing `cover` or `poster`.
 - Do not expose photo, avatar, portrait, pet-only, polaroid-only, or image-remix styles in the `punk-cover` menu unless their metadata explicitly includes `cover` or `poster`.
 - Do not use legacy cover templates. Use only the selected style's `META.md`, `STYLE.md`, and `references/cover-prompt-blueprint.md`.
+
+## X cover mobile safe area
+
+For X covers, including X Articles, default to a true 5:2 publishing file (for example, 2000 × 800) unless the user specifies another format. If the generator only supports 21:9, treat its output as an intermediate and fit it to the final canvas without stretching the artwork. Plan the composition on the final 5:2 canvas before generation.
+
+Use a centered 2:1 crop as the mobile feed preview. This approximates an observed X Article feed card. The actual crop can vary by client. On a 2000 × 800 master it shows x=200–1800. Keep complete titles, faces, logos and meaningful endpoints within x=300–1700 and y=80–640 (15–85% of width and 10–80% of height). Let background or expendable decoration extend into the margins. Inspect both the full master and a centered mobile crop before delivery. Keep guides on a separate proof.
 
 ## Workflow
 
@@ -59,7 +69,7 @@ Accept `古典油画 · 极简视觉隐喻`, `Classical Oil Painting Minimal Met
    - Use `references/platform-catalog.md` for the localized platform menu and the complete platform-to-ratio mapping.
    - Keep both the user's requested ratio and the resolved generation ratio in the task fields.
    - For an unsupported requested ratio, automatically resolve to the numerically closest supported generation ratio. State in the active language mode that only the closest ratio can be generated, then use that resolved ratio directly; do not ask the user to choose another ratio.
-   - The X request `5:2` resolves to `21:9`.
+   - The X request `5:2` resolves to `21:9` for generation. Apply the X cover mobile safe area to the prompt and export the publishing file at `5:2`.
    - The WeChat public account request `2.35:1` resolves to `21:9`.
    - Custom supported ratios are preserved; custom unsupported ratios use the same nearest-ratio rule.
    - If the user only provides source content, ask which platform they want to publish to. Do not generate the prompt yet.
@@ -108,6 +118,7 @@ Accept `古典油画 · 极简视觉隐喻`, `Classical Oil Painting Minimal Met
    - For a single image, create `punk-assets/punk-cover/{slug}/prompts/cover.md` with the complete filled prompt.
    - For an explicitly requested multi-size suite, instead create one file per target as `punk-assets/punk-cover/{slug}/prompts/cover-{ratio-or-size}.md`, using filesystem-safe ratio or size labels.
    - For a single image, if image generation returns an explicit local file path, downloadable URL, or image bytes for the current run, save that artifact as `punk-assets/punk-cover/{slug}/cover.png`.
+   - For a default X cover, save the verified 5:2 export as the deliverable. Check the safe area on that export and recompose if the preview clips essential content.
    - Do not infer the correct artifact by scanning broad generated-image directories, because those directories may contain unrelated images from other runs.
    - If the image-generation tool only returns an inline preview with no explicit retrievable artifact for the current run, do not create a fake `cover.png`.
    - For a multi-size suite, save each explicitly retrievable artifact as `punk-assets/punk-cover/{slug}/cover-{ratio-or-size}.png`; never combine the suite into a contact sheet unless the user separately requests one.

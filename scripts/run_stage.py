@@ -474,7 +474,10 @@ def _portrait_design() -> dict:
 
 
 def _visual_layout_requirements(segment: dict) -> dict:
-    requirements = {'parent_subtitle_layout': _parent_subtitle_layout(segment)}
+    from edit.hd.tools.visual_strategy import PHONE_TOP_SAFE_Y
+
+    requirements = {'parent_subtitle_layout': _parent_subtitle_layout(segment),
+                    'portrait_content_top_px': PHONE_TOP_SAFE_Y}
     if segment['visual_strategy'].get('composition', {}).get('family') == 'aroll_with_overlay':
         from edit.hd.tools.segment_render import overlay_group_target
 
@@ -706,6 +709,7 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
             candidate['next'] += (' 用同一组主体、取景、portrait_design 和实际字幕、小窗预留区构图首尾帧。'
                                   '若有 scene_action，以它的初态、动作和局部落点帧安排画面。'
                                   '关键文字落在对应物件的可见面，按口播在落定画面显示为实色并留出停留。'
+                                  '首尾帧及运动范围都把关键信息布置在 portrait_content_top_px 以下。'
                                   '关键道具或屏内证据太小时，沿同一对象切近景，减少重复小字。')
     if actions or candidates or pending or errors or any((item or {}).get('status') != 'completed' for item in steps.values()):
         response = _summary(job, 'visual_direction', actions=actions, errors=errors,
@@ -1177,7 +1181,8 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
                 opening = {'hold_frames': defaults['static_hold_frames'],
                     'transition_frames': defaults['transition_frames'],
                     'user_confirmation': visual_confirmation.validate_visual_authorization(job)['payload']['user_confirmation']}
-        preview_v2.prepare_preview_v2(job, opening=opening, music=data.get('music'))
+        preview_v2.prepare_preview_v2(job, opening=opening, music=data.get('music'),
+                                      broll_bubbles=data.get('broll_bubbles'))
         return _finish_stage(job_dir, stage)
     elif stage == 'delivery':
         from edit.hd.tools import qa_delivery_v2

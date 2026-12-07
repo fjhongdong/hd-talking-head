@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Mapping
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, PngImagePlugin
 
-from . import content_analysis, contract_artifacts, material_usage, state
+from . import content_analysis, contract_artifacts, material_usage, state, visual_strategy
 
 
 REQUIRED_DIRECTION_KEYS = {
@@ -88,7 +88,10 @@ def cover_image_prompt(direction: Mapping, creative_prompt: object, aspect_ratio
         raise CoverDirectionError("title_focus must appear in the approved title")
     placement = "按本画幅独立重排人物、标题和道具，并为关键字与五官留出空间。"
     if aspect_ratio == "9:16":
-        placement = "采用纵向节奏，给标题和人物各自留出连续的空间，保持手势和关键道具完整。"
+        top = visual_strategy.PHONE_TOP_SAFE_Y
+        placement = ("采用纵向节奏，给标题和人物各自留出连续的空间。"
+                     f"竖版顶部留出 {top}px（1080×1920 的 {top / 1920:.1%}）给手机状态栏、刘海和播放控件，"
+                     "这里只铺背景。标题、关键五官、手势和道具在留白以下完整构图，供片头直接使用。")
     elif aspect_ratio == "3:4":
         placement = "利用较宽画幅重新安排标题与人物的并列或错落关系，按本画幅重排字组和留白。"
     lines = [

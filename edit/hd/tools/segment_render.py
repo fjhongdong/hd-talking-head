@@ -36,7 +36,7 @@ FPS = 24
 WIDTH = 1080
 HEIGHT = 1920
 SOFT_SAFE_BOTTOM = 1700
-RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v15-beveled-overlay-panels"
+RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v16-portrait-safe-top"
 _PANEL_PADDING_X = 36
 _PANEL_PADDING_Y = 26
 _PANEL_CONTENT_SCALE = 0.92
@@ -650,18 +650,20 @@ def _automatic_overlay_layouts(
             safe_left, safe_right = max(safe_left, left), min(safe_right, left + width)
             safe_top, safe_bottom = max(safe_top, top), min(safe_bottom, top + height)
             x, y = translation.get("x", 0), translation.get("y", 0)
-            if translation:
+            if not fixed_position:
+                # Measure the original transparent canvas before applying the
+                # destination safe area; source pixels above it must not be lost.
+                left, top, width, height = 0, 0, WIDTH, HEIGHT
+            elif translation:
                 left = max(0, -x)
                 top = max(0, -y)
                 width = min(WIDTH, WIDTH - x) - left
                 height = min(HEIGHT, HEIGHT - y) - top
-            elif not fixed_position:
-                left, width = 0, WIDTH
             is_image = artifact.artifact_media_type == "image"
             count = 1 if is_image else duration
             crop = {"left": left, "top": top, "width": width, "height": height}
-            bounds = _overlay_frame_bounds(path, count, **crop)
-            if not bounds:
+            bounds = _overlay_frame_bounds(path, count, **crop, min_alpha=32 if fixed_position else 1)
+            if not bounds and fixed_position:
                 bounds = _overlay_frame_bounds(path, count, **crop, min_alpha=1)
             if not bounds:
                 continue
@@ -682,24 +684,19 @@ def _automatic_overlay_layouts(
         if not fixed_position:
             left, right, top, bottom, _ = max(by_frame.values(), key=lambda row: (row[4], row[1] - row[0]))
             motion_width, motion_height = sweep_right - sweep_left, sweep_bottom - sweep_top
-            if motion_width > safe_right - safe_left:
-                safe_left, safe_right = 0, WIDTH
-            padding = min(_PANEL_PADDING_X, (safe_right - safe_left - motion_width) // 2)
-            safe_left, safe_right = safe_left + padding, safe_right - padding
+            safe_left += _PANEL_PADDING_X
+            safe_right -= _PANEL_PADDING_X + 2
+            # Reserve the board and its whole projected-motion canvas above it.
+            safe_top = max(safe_top, visual_strategy.PHONE_TOP_SAFE_Y) + _PANEL_PADDING_Y + _PANEL_MARGIN
+            safe_bottom -= _PANEL_PADDING_Y + 2
+            if safe_right <= safe_left or safe_bottom <= safe_top:
+                raise SegmentRenderError('overlay safe area cannot contain its backing board')
 
-            # Grow away from the presenter and reserve room for the board as
-            # well as the group's complete motion.
             above_presenter = sweep_bottom <= HEIGHT // 2
             pivot = sweep_bottom if above_presenter else sweep_top
-            vertical_room = pivot - safe_top if above_presenter else safe_bottom - pivot
-            scale = 1.0
-            if safe_top <= sweep_top < sweep_bottom <= safe_bottom:
-                vertical_room -= min(_PANEL_PADDING_Y, vertical_room - motion_height)
-                target_scale = max(target["width"] / (right - left), target["height"] / (bottom - top))
-                scale = max(1.0, min(
-                    target_scale, (safe_right - safe_left) / motion_width,
-                    vertical_room / motion_height, 2.0,
-                ))
+            target_scale = max(target["width"] / (right - left), target["height"] / (bottom - top))
+            scale = min(max(1.0, target_scale), (safe_right - safe_left) / motion_width,
+                        (safe_bottom - safe_top) / motion_height, 2.0)
 
             width, height = math.floor(WIDTH * scale), math.floor(HEIGHT * scale)
             scale_x, scale_y = width / WIDTH, height / HEIGHT
@@ -707,13 +704,16 @@ def _automatic_overlay_layouts(
             lower = safe_left - math.floor(scale_x * sweep_left)
             upper = safe_right - math.ceil(scale_x * sweep_right)
             x = min(upper, max(lower, shift))
+            y = round(pivot * (1 - scale_y))
+            y = min(safe_bottom - math.ceil(scale_y * sweep_bottom),
+                    max(safe_top - math.floor(scale_y * sweep_top), y))
             for artifact, _, _, translation in group:
-                y = round(pivot - scale_y * (pivot - translation.get("y", 0)))
-                placements[artifact.component_id] = _OverlayPlacement(x, y, width, height)
+                placements[artifact.component_id] = _OverlayPlacement(
+                    x, y + round(scale_y * translation.get("y", 0)), width, height)
             sweep_left = x + math.floor(scale_x * sweep_left)
             sweep_right = x + math.ceil(scale_x * sweep_right)
-            sweep_top = math.floor(pivot + scale_y * (sweep_top - pivot))
-            sweep_bottom = math.ceil(pivot + scale_y * (sweep_bottom - pivot))
+            sweep_top = y + math.floor(scale_y * sweep_top)
+            sweep_bottom = y + math.ceil(scale_y * sweep_bottom)
 
         board_x = max(0, sweep_left - _PANEL_PADDING_X)
         board_y = max(0, sweep_top - _PANEL_PADDING_Y)
@@ -1106,14 +1106,9 @@ def build_filter_graph(
             if auto_layout is not None:
                 offset_x, offset_y = auto_layout.x, auto_layout.y
             placement = ""
-            if translation is None:
-                # Auto placement measures the complete group before shifting.
-                # Keep the vertical safe area and let the offset set the x margins.
-                full_width = auto_layout is not None and auto_layout.use_full_width
-                crop_left = 0 if full_width else left
-                crop_width = WIDTH if full_width else width
-                placement = (f"crop={crop_width}:{height}:{crop_left}:{top},"
-                             f"pad={WIDTH}:{HEIGHT}:{crop_left}:{top}:color=black@0,")
+            if translation is None and not (auto_layout is not None and auto_layout.use_full_width):
+                placement = (f"crop={width}:{height}:{left}:{top},"
+                             f"pad={WIDTH}:{HEIGHT}:{left}:{top}:color=black@0,")
             if auto_layout is not None and (auto_layout.width, auto_layout.height) != (WIDTH, HEIGHT):
                 placement += (
                     "format=gbrap,premultiply=inplace=1,"

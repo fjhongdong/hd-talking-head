@@ -1,6 +1,6 @@
 # TalkCraft 完整原生调用
 
-`video-talkcraft` 调用固定提交 `a2580bc56047870ea7a292c325055c875eb3ac50` 的完整第三方 Skill。项目内入口为 `vendor/talkcraft/SKILL.md`。`talkcraft-native-source.json` 保存该提交原始归档及全部 927 个原始文件的身份；自有桥按此清单核对，第三方文件保持原样。本次升级按官方归档逐文件核对，仅三种语言的 README 与微信群二维码变化；正式字幕组件、主题、原生 108 张 TSX、渲染脚本及依赖锁文件与前版相同。历史资格记录保留原来源与运行身份。
+`video-talkcraft` 调用固定提交 `da3b4d28ec6d4ee430001a0927785e21dd415252` 的完整第三方 Skill。项目内入口为 `vendor/talkcraft/SKILL.md`。`talkcraft-native-source.json` 保存该提交原始归档及全部 927 个原始文件的身份；自有桥按此清单核对，第三方文件保持原样。本次升级按官方归档逐文件核对，仅三种语言的 README 与微信群二维码变化；正式字幕组件、主题、原生 108 张 TSX、渲染脚本及依赖锁文件与前版相同。历史资格记录保留原来源与运行身份。
 
 ## 函数边界
 

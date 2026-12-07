@@ -45,6 +45,8 @@ Use $punk-ip-video-cover ...
 
 `punk-cover` supports the same global platform set in English mode. If a requested ratio is not supported by the image tool, it states that only the closest supported ratio can be generated and uses it automatically. For example, X `5:2` and WeChat public account `2.35:1` both resolve to `21:9`.
 
+X 封面默认交付 **5:2**（例如 2000 × 800）。按手机信息流居中裁成 **2:1** 预览，标题、人物面部、标志等关键信息放在横向 **15%–85%**、纵向 **10%–80%** 以内。这个预览比例来自手机文章卡片实测，不同客户端可能有差异。
+
 ### 使用示例
 
 只给文章内容：
@@ -116,17 +118,22 @@ Use $punk-cover to create prompt-only output for this X cover, style 黑白灰�
 | 黑红剪影 | `black-red-silhouette` | 工具教程、AI 工作流、金融、速度、电影和直接隐喻封面 |
 | 先锋复古建筑海报 | `avant-retro-architecture-poster` | 建筑地标、城市海报、旅行封面、展览活动和空间文化内容 |
 | 复古油墨点阵隐喻 | `retro-ink-dot-matrix-metaphor` | AI、科技、系统、研究和抽象观点的复古点阵隐喻封面 |
+| 复古油墨点阵隐喻 · 纯图版 | `retro-ink-dot-matrix-metaphor-text-free` | 固定暖灰米色 #DED9CF 底，主体只用 #111111 黑色点阵。以点距、缺点、轮廓和纸底负形表现一个小而清晰的隐喻。 |
 | 黑色复古现代主义封面 | `black-midcentury-modernist-cover` | 复古高级、服务场景、产品人物、建筑和概念封面 |
 | 银色锡纸蓝字 | `silver-foil-blue-minimal` | 成长路径、方法论、商业系统、AI 工具和抽象观点的高级极简封面 |
 | 彩色新构成主义巨构海报 | `color-neo-constructivist-megastructure-poster` | 热点事件、体育赛事、产品发布、城市建筑和强冲击社媒封面 |
 | 复古日本科幻动画 | `retro-japanese-sci-fi-anime-cover` | AI、系统、代码、心理、社会冲突和方法论的复古科幻动画封面 |
 | 法式极简墨线海报 | `french-minimal-ink-poster` | AI、关系、制度、选择和抽象观点的手绘墨线隐喻封面 |
+| 法式极简墨线海报 · 纯图版 | `french-minimal-ink-poster-text-free` | 象牙白纸上，以干湿不匀的墨线、断笔和一处细小的朱红痕迹表达一个关系。让笔锋、停顿与空白引导阅读。 |
 | 品牌协同连接 | `brand-collaboration-connection` | 品牌联动、工具集成、自动化工作流、产品教程和企业级连接封面 |
 | Anthropic Research 风格 | `anthropic-research-style` | AI、研究、知识、系统和设计主题的极简编辑封面 |
+| Anthropic Research 风格 · 纯图版 | `anthropic-research-style-text-free` | 参考 Claude 早期手绘插图。每张只用黑、白和一种彩色。陶土橙、官方蓝、官方绿各自独立使用。可选彩色满底配黑白图形，或黑底、白底叠加同一种彩色。 |
 | kimi风格 | `kimi-stlye` | AI、研究、产品、材料和创意项目的俯视档案桌封面 |
 | 极简轻科技 | `minimal-light-tech` | 科技产品、工具教程、品牌概念和轻科技主题的纯白留白封面 |
 | 古典油画 · 极简视觉隐喻 | `classical-oil-minimal-metaphor` | 纯白背景、彩色古典油画剪裁、单一巧妙隐喻；无任何文字，默认请求比例 5:2 |
+| 文学写实油画 | `literary-painterly-realism` | [指定样图 · 窗边书桌](./screenshots/punk-cover-styles/literary-painterly-realism.png) |
 | 极简视觉隐喻风 | `minimal-visual-metaphor` | AI、商业科技、产品、组织和系统变化的极简实体隐喻封面 |
+| 极简视觉隐喻风 · 纯图版 | `minimal-visual-metaphor-text-free` | 明亮的暖白纸底与自然柔光。让低饱和浅绿主要显在玻璃切边和叠层，保留透过玻璃可见的物体；用石墨灰的细线、小面积哑光金属和柔和接触阴影表现尺度与材质。 |
 
 ### 风格样例
 
@@ -160,6 +167,14 @@ Use $punk-cover to create prompt-only output for this X cover, style 黑白灰�
 | 极简轻科技 | 古典油画 · 极简视觉隐喻 | |
 
 古典油画示例为用户提供的风格参考图，不是生成验收样张；新图需重新构思人物与动作，并保证关键主体完整、四周留白。
+
+### 四款纯图版
+
+| 法式极简墨线海报 | Anthropic Research 风格 |
+| --- | --- |
+| ![法式极简墨线海报](./screenshots/punk-cover-styles/french-minimal-ink-poster-text-free.png) | ![Anthropic Research 风格](./screenshots/punk-cover-styles/anthropic-research-style-text-free.png) |
+| 极简视觉隐喻风 | 复古油墨点阵隐喻 |
+| ![极简视觉隐喻风](./screenshots/punk-cover-styles/minimal-visual-metaphor-text-free.png) | ![复古油墨点阵隐喻](./screenshots/punk-cover-styles/retro-ink-dot-matrix-metaphor-text-free.png) |
 
 ## punk-ip-video-cover
 

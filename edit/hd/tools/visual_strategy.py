@@ -13,6 +13,9 @@ from . import avatar_profile
 from .dependency_contracts import is_sweety_web_broll_template, is_sweety_web_template
 
 
+PHONE_TOP_SAFE_Y = 240
+
+
 SOURCE_KINDS = (
     "local_material",
     "official_material",

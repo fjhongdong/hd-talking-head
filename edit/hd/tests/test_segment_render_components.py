@@ -2462,7 +2462,7 @@ class ParentStaticLabelTests(unittest.TestCase):
         def descriptor(path):
             return {'job_path': path.name, 'sha256': _sha256_file(path), 'byte_count': path.stat().st_size}
         content = {'path': source.name, 'sha256': _sha256_file(source), 'pointer': '/label', 'value': '聊天'}
-        label = {'content_ref': content, 'image': descriptor(png), 'x': 120, 'y': 180,
+        label = {'content_ref': content, 'image': descriptor(png), 'x': 120, 'y': 260,
                  'start_frame': 6, 'end_frame': 18}
         manifest = root / 'labels.json'
         manifest.write_text(json.dumps({'schema_version': 1, 'segment_id': 'seg-label',
@@ -2478,7 +2478,7 @@ class ParentStaticLabelTests(unittest.TestCase):
             root = Path(directory)
             segment, label, png = self.fixture(root)
             actual = labels.load(root, segment, 'visual-1')
-            target = {'content_ref': label['content_ref'], 'region': {'x': 120, 'y': 180, 'width': 240, 'height': 96},
+            target = {'content_ref': label['content_ref'], 'region': {'x': 120, 'y': 260, 'width': 240, 'height': 96},
                       'windows': [{'start': .25, 'end': .75}]}
             labels.validate_targets(actual, [target])
             wrong = copy.deepcopy(target); wrong['windows'][0]['end'] = .8
@@ -2514,7 +2514,7 @@ class ParentStaticLabelTests(unittest.TestCase):
             save_label(label)
             actual = labels.load(root, segment, 'visual-1')
             target = {'content_ref': label['content_ref'],
-                'region': {'x': 40, 'y': 180, 'width': 180, 'height': 96},
+                'region': {'x': 40, 'y': 260, 'width': 180, 'height': 96},
                 'windows': [{'start': 12 / 24, 'end': 75 / 24}]}
             labels.validate_targets(actual, [target])
             for case in ('unsafe_text', 'entrance_reading', 'exit_reading'):
@@ -2579,7 +2579,7 @@ class ParentStaticLabelTests(unittest.TestCase):
             pixels = []
             for frame in (0, 24, 47):
                 sample = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', rendered.video_path,
-                    '-vf', f'select=eq(n\\,{frame}),format=rgb24,crop=1:1:35:200', '-frames:v', '1',
+                    '-vf', f'select=eq(n\\,{frame}),format=rgb24,crop=1:1:35:280', '-frames:v', '1',
                     '-f', 'rawvideo', '-'], check=True, capture_output=True, timeout=30)
                 pixels.append(tuple(sample.stdout))
             for red, green, blue in (pixels[0], pixels[2]):
@@ -2625,7 +2625,7 @@ class ParentStaticLabelTests(unittest.TestCase):
             differences = []
             for frame in (2, 12, 22):
                 sample = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(output),
-                    '-vf', f'select=eq(n\\,{frame}),crop=240:96:120:180', '-frames:v', '1',
+                    '-vf', f'select=eq(n\\,{frame}),crop=240:96:120:{label["y"]}', '-frames:v', '1',
                     '-f', 'image2pipe', '-vcodec', 'png', '-'], check=True, capture_output=True, timeout=30)
                 image = Image.open(io.BytesIO(sample.stdout)).convert('RGB')
                 differences.append(sum(1 for r, g, b in image.getdata() if r > 150 and g > 150))

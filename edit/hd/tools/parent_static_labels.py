@@ -5,7 +5,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 
-from . import contract_artifacts, motion_readability
+from . import contract_artifacts, motion_readability, visual_strategy
 
 FIELD = 'parent_static_labels'
 
@@ -75,7 +75,7 @@ def load(root, segment, component_id):
             if (image.format != 'PNG' or image.mode != 'RGBA' or image.getbbox() is None
                     or image.getchannel('A').getextrema()[0] == 255):
                 raise ValueError('static label must be a real transparent RGBA PNG')
-        if (label['x'] < 0 or label['y'] < 0 or label['x'] + width > 1080
+        if (label['x'] < 0 or label['y'] < visual_strategy.PHONE_TOP_SAFE_Y or label['x'] + width > 1080
                 or label['y'] + height > 1380):
             raise ValueError('static label is outside the parent background area')
         labels.append({**label, 'width': width, 'height': height,
@@ -93,7 +93,7 @@ def validate_targets(labels, targets):
             raise ValueError('static label is missing its real readability target')
         for target in matches:
             box = target['region']
-            if (box['x'] < 40 or box['y'] < 120
+            if (box['x'] < 40 or box['y'] < visual_strategy.PHONE_TOP_SAFE_Y
                     or box['x'] + box['width'] > 1040 or box['y'] + box['height'] > 1380
                     or box['x'] < label['x'] or box['y'] < label['y']
                     or box['x'] + box['width'] > label['x'] + label['width']

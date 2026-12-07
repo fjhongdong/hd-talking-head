@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from scripts.package_paths import PACKAGE_ROOT
-from . import bold_subtitles, broll_component_executor, segment_render
+from . import bold_subtitles, broll_component_executor, segment_render, visual_strategy
 
 
 FPS, WIDTH, HEIGHT = segment_render.FPS, segment_render.WIDTH, segment_render.HEIGHT
@@ -214,7 +214,7 @@ def _fit_perspective_pair(
             for margin in (5, 9, 13):
                 x = margin if left else free.shape[1] - margin - w
                 for center_y in range(crown + 255, min(crown + 465, 1160), factor * 5):
-                    y = max(48, center_y - glyph.height // 2) // factor
+                    y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, center_y - glyph.height // 2) / factor)
                     area = np.s_[y:y + h, x:x + w]
                     shown = ink * free[area]
                     visible = shown.sum() / ink_total
@@ -301,7 +301,8 @@ def _fit_group(
                       for left, right in columns]
             letter_totals = [max(1, ink[:, column].sum()) for column in ranges]
             last_y = min(1320 - shaped.height, crown + 465) // factor
-            positions = range(max(48, crown + 65) // factor, last_y + 1, 5)
+            first_y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, crown + 65) / factor)
+            positions = range(first_y, last_y + 1, 5)
             for y in positions:
                 center_y = y * factor + shaped.height / 2
                 for x in range(16 // factor, width - ink_width - 16 // factor + 1, 3):

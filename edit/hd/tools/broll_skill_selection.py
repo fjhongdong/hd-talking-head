@@ -587,12 +587,39 @@ def _revision_selection_locks(selection, beats, job_dir, director, treatment):
                 or latest_proposal.get("numbering_scope_id") != proposal.get("numbering_scope_id")):
             raise ValueError("local revision does not reference the latest visual confirmation")
         frozen_director = confirmation._read(confirmation._exact(root, latest_proposal["inputs"]["director"]))
+        pending = confirmation.unprepared_template_targets(frozen_director, frozen_treatment)
+        prepared = {(segment['segment_id'], cid): binding
+                    for segment in director['segments'] for cid, binding in segment.get('bindings', {}).items()
+                    if (segment['segment_id'], cid) in pending and binding.get('dependency_id')
+                    and binding.get('brief_sha256')}
+        if prepared:
+            confirmation._validate_draft_against_source(root, latest_proposal, director, treatment,
+                                                         native_targets=set(prepared))
         compared_director, compared_treatment = confirmation._validate_motion_realization(
             root, frozen_director, frozen_treatment, director, treatment)
         compared_director, compared_treatment = confirmation._normalize_lemo_typography(
             root, frozen_director, frozen_treatment, compared_director, compared_treatment)
         compared_director = confirmation._normalize_verified_technical_revisions(
             frozen_director, frozen_treatment, director, treatment, compared_director)
+        if prepared and not frozen_treatment.get('overlay_selection'):
+            compared_treatment['overlay_selection'] = frozen_treatment.get('overlay_selection')
+        for frozen_segment, compared_segment in zip(frozen_director['segments'], compared_director['segments']):
+            for cid, binding in frozen_segment.get('bindings', {}).items():
+                if (frozen_segment['segment_id'], cid) in prepared:
+                    compared_segment['bindings'][cid] = copy.deepcopy(binding)
+        for group in ('beats', 'overlay_beats'):
+            frozen_beats = {(beat['segment_id'], beat['component_id']): beat
+                            for beat in frozen_treatment['skill_selection'].get(group, [])}
+            for beat in compared_treatment['skill_selection'].get(group, []):
+                key = (beat['segment_id'], beat['component_id'])
+                if key not in prepared:
+                    continue
+                if beat.get('binding_snapshot') != prepared[key]:
+                    raise ValueError('first native binding snapshot is stale')
+                if 'binding_snapshot' in frozen_beats[key]:
+                    beat['binding_snapshot'] = copy.deepcopy(frozen_beats[key]['binding_snapshot'])
+                else:
+                    del beat['binding_snapshot']
         # The local request is already confirmed. Technical realization must
         # match that frozen selection, not replay its earlier semantic edit.
         fields = ('semantic_lists', 'motion_queries', 'motion_matches', 'skill_selection',

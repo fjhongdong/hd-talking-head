@@ -13,6 +13,7 @@ style atom.
 | Style | Style ID | Metadata | Style | Best For |
 | --- | --- | --- | --- | --- |
 | 古典油画 · 极简视觉隐喻 | `classical-oil-minimal-metaphor` | `styles/classical-oil-minimal-metaphor/META.md` | `styles/classical-oil-minimal-metaphor/STYLE.md` | Purely visual editorial covers translating contemporary ideas into one poetic Old Master oil-painting collage on pure white, without text. |
+| 文学写实油画 | `literary-painterly-realism` | `styles/literary-painterly-realism/META.md` | `styles/literary-painterly-realism/STYLE.md` | Original wordless fine-art covers, natural light and understated oil texture. |
 | 黑白极简概念 | `black-white-minimal-concept` | `styles/black-white-minimal-concept/META.md` | `styles/black-white-minimal-concept/STYLE.md` | Abstract, editorial, philosophical, strategic, restrained covers with strong typography and visual metaphor. |
 | 黑白复古蚀刻版画封面 | `black-white-etching-editorial-cover` | `styles/black-white-etching-editorial-cover/META.md` | `styles/black-white-etching-editorial-cover/STYLE.md` | Monochrome engraving, etching, antique scientific-illustration, surreal editorial, and philosophical covers built around one strong metaphor. |
 | 语义转译极简 | `semantic-minimal-translation` | `styles/semantic-minimal-translation/META.md` | `styles/semantic-minimal-translation/STYLE.md` | One word, short phrase, slogan, or concept that needs a clever minimal visual translation. |
@@ -36,16 +37,20 @@ style atom.
 | 黑红剪影 | `black-red-silhouette` | `styles/black-red-silhouette/META.md` | `styles/black-red-silhouette/STYLE.md` | High-impact tutorials, tools, AI workflows, finance, speed, cinema, and direct metaphor covers. |
 | 先锋复古建筑海报 | `avant-retro-architecture-poster` | `styles/avant-retro-architecture-poster/META.md` | `styles/avant-retro-architecture-poster/STYLE.md` | Architecture, landmarks, city posters, travel covers, exhibitions, and place-based editorial visuals. |
 | 复古油墨点阵隐喻 | `retro-ink-dot-matrix-metaphor` | `styles/retro-ink-dot-matrix-metaphor/META.md` | `styles/retro-ink-dot-matrix-metaphor/STYLE.md` | Technology, AI, systems, research, abstract essays, and quiet editorial covers needing a fixed retro print layout. |
+| 复古油墨点阵隐喻 · 纯图版 | `retro-ink-dot-matrix-metaphor-text-free` | `styles/retro-ink-dot-matrix-metaphor-text-free/META.md` | `styles/retro-ink-dot-matrix-metaphor-text-free/STYLE.md` | Retro Ink Dot-Matrix Metaphor (Text-Free). |
 | 黑色复古现代主义封面 | `black-midcentury-modernist-cover` | `styles/black-midcentury-modernist-cover/META.md` | `styles/black-midcentury-modernist-cover/STYLE.md` | Premium retro editorial posters, service scenes, products, people, architecture, and concept covers with black-dominant mid-century modern restraint. |
 | 银色锡纸蓝字 | `silver-foil-blue-minimal` | `styles/silver-foil-blue-minimal/META.md` | `styles/silver-foil-blue-minimal/STYLE.md` | Premium minimal covers for growth paths, methods, business systems, AI tools, and abstract concepts with a single blue line metaphor. |
 | 彩色新构成主义巨构海报 | `color-neo-constructivist-megastructure-poster` | `styles/color-neo-constructivist-megastructure-poster/META.md` | `styles/color-neo-constructivist-megastructure-poster/STYLE.md` | High-impact event, sports, product, city, technology, and editorial covers needing monumental scale, sharp geometry, and bold color tension. |
 | 复古日本科幻动画 | `retro-japanese-sci-fi-anime-cover` | `styles/retro-japanese-sci-fi-anime-cover/META.md` | `styles/retro-japanese-sci-fi-anime-cover/STYLE.md` | High-impact AI, technology, systems, psychology, social, and method covers needing retro sci-fi anime title-card energy. |
 | 法式极简墨线海报 | `french-minimal-ink-poster` | `styles/french-minimal-ink-poster/META.md` | `styles/french-minimal-ink-poster/STYLE.md` | Quiet editorial essays, AI and technology themes, relationships, social systems, and abstract ideas needing a sparse ink metaphor. |
+| 法式极简墨线海报 · 纯图版 | `french-minimal-ink-poster-text-free` | `styles/french-minimal-ink-poster-text-free/META.md` | `styles/french-minimal-ink-poster-text-free/STYLE.md` | French Minimal Ink Poster (Text-Free). |
 | 品牌协同连接 | `brand-collaboration-connection` | `styles/brand-collaboration-connection/META.md` | `styles/brand-collaboration-connection/STYLE.md` | Brand collaboration, tool integration, workflow automation, product tutorial, and enterprise partnership covers needing two-logo connection visuals. |
-| Anthropic Research 风格 | `anthropic-research-style` | `styles/anthropic-research-style/META.md` | `styles/anthropic-research-style/STYLE.md` | AI, research, knowledge, systems, and design topics needing a quiet editorial cover with a flat color field, serif title, and one abstract line metaphor. |
+| Anthropic Research 风格 | `anthropic-research-style` | `styles/anthropic-research-style/META.md` | `styles/anthropic-research-style/STYLE.md` | AI, research, knowledge, systems, and design topics needing a quiet editorial cover with black and white and one early Claude accent (clay, blue or green), a serif title, and one abstract line metaphor. |
+| Anthropic Research 风格 · 纯图版 | `anthropic-research-style-text-free` | `styles/anthropic-research-style-text-free/META.md` | `styles/anthropic-research-style-text-free/STYLE.md` | Anthropic Research Style (Text-Free). |
 | kimi风格 | `kimi-stlye` | `styles/kimi-stlye/META.md` | `styles/kimi-stlye/STYLE.md` | AI, research, products, materials, systems, and creative projects needing a top-down archival still life on a pale gray-green light table. |
 | 极简轻科技 | `minimal-light-tech` | `styles/minimal-light-tech/META.md` | `styles/minimal-light-tech/STYLE.md` | Clean light-tech product and tutorial covers with large white space, one soft gradient/glass or lightly dimensional logo anchor, and ultra-bold black Chinese sans title. |
 | 极简视觉隐喻风 | `minimal-visual-metaphor` | `styles/minimal-visual-metaphor/META.md` | `styles/minimal-visual-metaphor/STYLE.md` | Business technology, AI, products, organizations, workflows, and system change needing one quiet physical action metaphor with premium editorial restraint. |
+| 极简视觉隐喻风 · 纯图版 | `minimal-visual-metaphor-text-free` | `styles/minimal-visual-metaphor-text-free/META.md` | `styles/minimal-visual-metaphor-text-free/STYLE.md` | Minimal Visual Metaphor (Text-Free). |
 
 ## Localized menu labels
 
@@ -74,17 +79,22 @@ style atom.
 | `black-red-silhouette` | Black-and-Red Silhouette | 工具教程、AI 工作流、金融、速度、电影和直接隐喻。 |
 | `avant-retro-architecture-poster` | Avant-Retro Architecture Poster | 建筑、地标、城市、旅行、展览和空间文化。 |
 | `retro-ink-dot-matrix-metaphor` | Retro Ink Dot-Matrix Metaphor | AI、科技、系统、研究和抽象观点的复古印刷隐喻。 |
+| `retro-ink-dot-matrix-metaphor-text-free` | Retro Ink Dot-Matrix Metaphor (Text-Free) | 固定暖灰米色 #DED9CF 底，主体只用 #111111 黑色点阵。以点距、缺点、轮廓和纸底负形表现一个小而清晰的隐喻。 |
 | `black-midcentury-modernist-cover` | Black Mid-Century Modernist Cover | 复古高级、服务场景、产品、人物、建筑和概念主题。 |
 | `silver-foil-blue-minimal` | Silver Foil Blue Minimal | 成长路径、方法论、商业系统、AI 工具和抽象观点。 |
 | `color-neo-constructivist-megastructure-poster` | Color Neo-Constructivist Megastructure Poster | 热点事件、体育、产品发布、城市、科技和强冲击主题。 |
 | `retro-japanese-sci-fi-anime-cover` | Retro Japanese Sci-Fi Anime Cover | AI、科技、系统、心理、社会和方法论的高能封面。 |
 | `french-minimal-ink-poster` | French Minimal Ink Poster | 安静编辑、AI、科技、关系、社会系统和抽象观点。 |
+| `french-minimal-ink-poster-text-free` | French Minimal Ink Poster (Text-Free) | 象牙白纸上，以干湿不匀的墨线、断笔和一处细小的朱红痕迹表达一个关系。让笔锋、停顿与空白引导阅读。 |
 | `brand-collaboration-connection` | Brand Collaboration Connection | 品牌联动、工具集成、自动化工作流、产品教程和企业连接。 |
 | `anthropic-research-style` | Anthropic Research Style | AI、研究、知识、系统和设计主题的安静编辑封面。 |
+| `anthropic-research-style-text-free` | Anthropic Research Style (Text-Free) | 参考 Claude 早期手绘插图。每张只用黑、白和一种彩色。陶土橙、官方蓝、官方绿各自独立使用。可选彩色满底配黑白图形，或黑底、白底叠加同一种彩色。 |
 | `kimi-stlye` | Kimi Style | AI、研究、产品、材料、系统和创意项目的俯视档案桌。 |
 | `classical-oil-minimal-metaphor` | Classical Oil Painting Minimal Metaphor | 纯白留白、彩色古典油画、单一巧妙隐喻的无字概念封面。 |
+| `literary-painterly-realism` | Literary Painterly Realism | 文学随笔、生活经验与沉静的叙事封面。 |
 | `minimal-light-tech` | Minimal Light Tech | 轻科技、工具、产品和教程的纯白留白与渐变锚点。 |
 | `minimal-visual-metaphor` | Minimal Visual Metaphor | 商业科技、AI、产品、组织、工作流和系统变化。 |
+| `minimal-visual-metaphor-text-free` | Minimal Visual Metaphor (Text-Free) | 明亮的暖白纸底与自然柔光。让低饱和浅绿主要显在玻璃切边和叠层，保留透过玻璃可见的物体；用石墨灰的细线、小面积哑光金属和柔和接触阴影表现尺度与材质。 |
 
 ## Non-Cover Style Atoms
 

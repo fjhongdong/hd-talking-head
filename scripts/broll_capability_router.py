@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from edit.hd.tools.visual_strategy import (
+    PHONE_TOP_SAFE_Y,
     SOURCE_KINDS,
     VisualStrategyError,
     stable_same_kind_candidates,
@@ -982,7 +983,7 @@ def component_geometry(component, composition, segment_frames, *, index=0, depen
             "layout_slot": component["layout_slot"], "opacity": 1.0,
             "safe_zone": {side: 0 for side in ("top", "bottom", "left", "right")}
             if component["layer_role"] == "base" and component["layout_slot"] == "full_frame"
-            else {"top": 64 if composition["family"] == "aroll_with_overlay" else 120,
+            else {"top": PHONE_TOP_SAFE_Y,
                   "bottom": 320, "left": 40, "right": 40},
         },
         "artifact_contract": {"width": 1080, "height": 1920, "fps": 24,

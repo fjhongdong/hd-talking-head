@@ -31,6 +31,7 @@ from . import (
     talkcraft_subtitles,
     visual_plan,
     visual_confirmation,
+    visual_strategy,
 )
 
 
@@ -1132,6 +1133,63 @@ def _with_number_overlay(command, number_overlay, opening):
     return command
 
 
+def _broll_bubble_inputs(job, visual_plan_payload, bubbles):
+    if not isinstance(bubbles, list) or not bubbles:
+        raise PreviewV2Error("B-roll bubbles need a non-empty cue list")
+    segments = {item["segment_id"]: item for item in visual_plan_payload["segments"]
+                if item["shot_recipe"]["mode"] != "none"}
+    seen = set()
+    inputs = []
+    for cue in bubbles:
+        if not isinstance(cue, dict) or set(cue) != {
+            "segment_id", "start_frame", "end_frame", "x", "y", "image",
+        }:
+            raise PreviewV2Error("Invalid B-roll bubble cue")
+        sid = cue["segment_id"]
+        if not isinstance(sid, str) or sid not in segments or sid in seen:
+            raise PreviewV2Error("A B-roll bubble must identify one approved scene")
+        seen.add(sid)
+        segment = segments[sid]
+        scene_start = round(segment["start"] * 24)
+        scene_end = round(segment["end"] * 24)
+        first, last, x, y = (cue[field] for field in ("start_frame", "end_frame", "x", "y"))
+        if any(type(value) is not int for value in (first, last, x, y)) or not (
+            0 <= first < last <= scene_end - scene_start and last - first >= 24 and x >= 0 and y >= 0
+        ):
+            raise PreviewV2Error("B-roll bubble needs a scene-local readable window and position")
+        y = max(y, visual_strategy.PHONE_TOP_SAFE_Y)
+        ref = cue["image"]
+        if not isinstance(ref, dict) or set(ref) != {"path", "sha256", "bytes"}:
+            raise PreviewV2Error("B-roll bubble image needs its Job file identity")
+        path = visual_confirmation._exact(job.job_dir, ref)
+        with Image.open(path) as artwork:
+            if (artwork.format != "PNG" or artwork.mode != "RGBA" or
+                    x + artwork.width > 1080 or y + artwork.height + 10 > 1920):
+                raise PreviewV2Error("B-roll bubble must be an RGBA PNG inside the portrait frame")
+        inputs.append((path, scene_start + first, scene_start + last, x, y))
+    return inputs
+
+
+def _insert_broll_bubbles(command, bubbles, body_offset):
+    index = command.index("-filter_complex")
+    source = command[:index].count("-i")
+    graph = command[index + 1].replace("[outv]", "[bubble_base]")
+    extra_inputs = []
+    previous = "bubble_base"
+    for i, (path, first, last, x, y) in enumerate(bubbles):
+        start, end = first + body_offset, last + body_offset
+        duration = end - start
+        extra_inputs.extend(("-loop", "1", "-framerate", "24", "-i", str(path)))
+        graph += (f";[{source + i}:v]format=rgba,trim=end_frame={duration},"
+                  f"fade=t=in:s=0:n=5:alpha=1,fade=t=out:s={duration - 5}:n=5:alpha=1,"
+                  f"setpts=PTS-STARTPTS+{start}/(24*TB)[bubble_image{i}];"
+                  f"[{previous}][bubble_image{i}]overlay=x={x}:y='{y}+8*max(0,1-(n-{start})/7)':"
+                  f"eof_action=pass:enable='gte(n,{start})*lt(n,{end})'[bubble_result{i}]")
+        previous = f"bubble_result{i}"
+    command[index + 1] = graph + f";[{previous}]null[outv]"
+    command[index:index] = extra_inputs
+
+
 def build_preview_command_v2(
     visual: Path,
     subtitle_track: Path,
@@ -1797,7 +1855,8 @@ def _publish_preview(
     _clear_preview_journal(job_dir)
 
 
-def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, music: object = None):
+def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, music: object = None,
+                               broll_bubbles: object = None):
     from .preview import PreviewResult
 
     if job.version != 2:
@@ -1843,6 +1902,8 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             saved = validate_preview_opening(job, report)
             if saved is None or saved["options"] != opening:
                 raise PreviewV2Error("opening changed; revise preview before rebuilding")
+        if broll_bubbles is not None and report.get("broll_bubbles") != broll_bubbles:
+            raise PreviewV2Error("B-roll bubbles changed; revise preview before rebuilding")
         if (
             review.is_file()
             and report.get("preview_sha256") == contract_artifacts.sha256_file(review)
@@ -1862,6 +1923,8 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
     subtitle_plan_path = _approved(job, "subtitles", "10-subtitles/subtitle-plan.json")
     arroll = _approved(job, "edit_structure", "06-edit-structure/edited-aroll.mp4")
     visual_plan_payload = contract_artifacts.read_json_artifact(visual_plan_path)
+    bubble_inputs = (_broll_bubble_inputs(job, visual_plan_payload, broll_bubbles)
+                     if broll_bubbles is not None else [])
     manifest = contract_artifacts.read_json_artifact(manifest_path)
     source_manifest = build_source_manifest(
         job,
@@ -1965,6 +2028,9 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
                 illustrated = behind_keywords.render_segments(arroll, visual_plan_payload, subtitle_plan,
                                                               manifest, job.job_dir, Path(keyword_work))
                 behind_keywords.insert_segments(command, illustrated)
+                if bubble_inputs:
+                    _insert_broll_bubbles(command, bubble_inputs,
+                                          opening_plan["body_offset_frames"] if opening_plan else 0)
                 subprocess.run(command, check=True, capture_output=True, timeout=max(600, int(duration * 20)))
             except behind_keywords.BehindKeywordsError as exc:
                 raise PreviewV2Error(str(exc)) from exc
@@ -1987,6 +2053,7 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             "source_manifest_sha256": source_manifest["source_manifest_sha256"],
             "subtitle_plan_sha256": subtitle_plan["subtitle_plan_sha256"],
             "broll_subtitle_cue_count": broll_subtitle_cue_count,
+            **({"broll_bubbles": broll_bubbles} if bubble_inputs else {}),
             "number_badges": bool(number_overlay),
             **({
                 "number_badge_layout": "stacked-v1",
@@ -2085,7 +2152,8 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
         raise
 
 
-def prepare_preview_v2(job: state.JobState, *, opening: object = None, music: object = None):
+def prepare_preview_v2(job: state.JobState, *, opening: object = None, music: object = None,
+                       broll_bubbles: object = None):
     with _PreviewLock(Path(job.job_dir)):
         current = (
             state.load_job(job.job_dir)
@@ -2104,6 +2172,8 @@ def prepare_preview_v2(job: state.JobState, *, opening: object = None, music: ob
             options["opening"] = opening
         if music is not None:
             options["music"] = music
+        if broll_bubbles is not None:
+            options["broll_bubbles"] = broll_bubbles
         result = _prepare_preview_v2_locked(current, **options)
         if current is not job:
             state._synchronize_committed_job(job)

@@ -23,6 +23,7 @@ COMMANDS = {
     "vendor_status": "vendor_sources.py",
     "preflight": "dependency_preflight.py",
     "prepare": "project_python.py",
+    "prepare_broll_bubble": "prepare_broll_bubble.py",
     "run_stage": "run_stage.py",
     "run_generation": "run_generation.py",
     "export_delivery": "export_delivery.py",

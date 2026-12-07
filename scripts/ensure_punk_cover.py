@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 REPO_URL = "https://github.com/adrianpunk/Punk-Skill.git"
-PINNED_COMMIT = "15b816cea5dcc7a3b028561d34604246369939b0"
+PINNED_COMMIT = "e22fc18656c46035edc944496342bb80ea4e124e"
 REQUIRED_FILES = (
     "skills/punk-cover/SKILL.md",
     "skills/punk-cover/references/style-catalog.md",
