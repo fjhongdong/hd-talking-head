@@ -152,7 +152,7 @@ Huashu 功能卡只匹配 `product_features` 的恰好三项，不泛化为截�
 
 三个命令使用同一候选池。依赖整屏资格登记的入口须仍在活动 registry 中；原生组合组件按自身接法与用途进入，不冒认整屏资格。HyperFrames 通用适配器只将 `macos-notification`、`chat-message`、`screen-flow-carousel`、`beat-timeline` 列为完整 B-roll 场景。A-roll 的五种透明贴片仍走独立合同，不因技术渲染器支持就进入 B-roll；只有参数常量或未完成时间轴的入口也不入选。这是当前接法边界，不是永久否定上游组件。发现结果只证明候选入口存在，不证明本句语义、美观、运行环境或费用已通过。
 
-在现有 treatment JSON 中维护 `skill_selection`，不另建审批文件或扩展最终计划 schema：
+在分镜 JSON 的 `production.skill_selection` 记录选型。从 `storyboard_compile_only` 取得选型工具使用的临时 director 与 treatment：
 
 - `schema_version: 1`；`history_note` 如实说明最近两条成片可查到什么，缺历史时不得填成“没有重复”。
 - `beats` 每条对应一个代码/AI B-roll 的 `segment_id/component_id/start/end`，包含 `transcript`、`semantic_goal`、`required_change`。新增与复用镜头均在同一表。
@@ -160,9 +160,9 @@ Huashu 功能卡只匹配 `product_features` 的恰好三项，不泛化为截�
 - 每条 `candidates` 只列相关的具体 `candidate_id/fit/reason/visual_pattern`。主控先审阅语义、中文容量、原生动作、画幅、时长与美观；只有确实相当的方案才放入同档组。`visual_pattern` 使用主控统一的主体组织、构图和动作标签，例如“资料分组后汇聚”，不能以 Skill 名、色板或模板编号命名；换道具、换色或换 Skill 而动作相同，仍用同一标签，不能靠不同字符串假装不同画面。
 - `preferred` 表示有明确理由优先的一档，但不能裁剪合格 `equivalent`。`assign` 必须在完整候选池中统一协调，先最大化真实渠道，再最大化具体模板；没有合格替代时才保留唯一候选。别名去重，自创场景不冒充新增模板；语义和质量合格才进入比较，不强求不适用来源出现。
 - `recent_context` 保存最近两条成片的 `video_id/source_ref/skill_id/visual_pattern/start/end`；依据实际制作记录和画面填写，不凭旧 Job 名称猜测。`fixed_context` 用同样的模式信息记录本期已选资料类 B-roll，另含 `segment_id/component_id`，让这些画面也参与整片协调。资料来源的 `skill_id` 可记实际资料类型，不伪称动画 Skill。
-- `assignments` 是命令输出，不手填。按结果实际调用所选 factory 构造原有 binding，随后将每条最终的 `intent_statement`、`component_brief` 与完整 `binding_snapshot` 写回对应 beat。文案、字号、布局或 brief 字节变更后，先调用同一 factory 重建 binding，再同步 director 与该 beat 的完整快照并重新运行选型；不能只改 brief 路径或单个哈希。launcher、reference sample 与 template_request 均取真实 factory 返回值，不从另一模板或旧样片手拼。后续生成才产生的结果仍按既有资产机制绑定；选型记录不能冒充已经实际调用。
+- `assignments` 取命令输出。按结果实际调用所选 factory 构造 binding，将绑定写回分镜的场景描述，并把最终的 `intent_statement`、`component_brief` 与完整 `binding_snapshot` 写回选型记录对应的 beat。文案、字号、布局或 brief 字节变更后，用同一 factory 重建绑定并重新运行选型。launcher、reference sample 与 template_request 取真实 factory 返回值。后续生成才产生的结果按既有资产机制绑定。
 
-正式 `prepare_visual_direction(..., treatment_path=...)` 在任何冻结器和发布动作之前重新发现、复算、核对当前草案；编译后继续检查冻结绑定和实际配方没有偏离。记录与结果一起写入已有 `visual-routing.md`，下游仍只执行冻结配方。A-roll 贴片仍走自身合同，不混算为 B-roll；已完成产物不读取新选型记录、不迁移旧 Job。
+用 `run_stage --storyboard` 提交正式分镜。内部编译在冻结前按当前草案复算选型，核对冻结绑定和实际配方。正式 `visual-routing.md` 保存获批的八列分镜表，下游使用冻结配方。A-roll 贴片适用自己的原生制作合同。
 
 Flat/GBRO 的完整创作流程各自是渠道，已有工作流入口各自是模板；设计、静帧、动画生成和 QA 按原生流程完成。Lovart 等实际生成服务保留在底层执行绑定中，不替代创作渠道，也不额外计渠道，不将生成结果冒充本地代码渲染。Paper 的通用 HyperFrames 文档路线没有可直接调用的完整原生场景时，仅作源码参考，不进入候选；不能借 renderer 自写动效后声称原生接通。
 

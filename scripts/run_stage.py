@@ -94,38 +94,20 @@ def _startup(job, project: Path) -> None:
     startup.require_startup(job)
 
 
-def _visual_list_for_chat(path: Path) -> str:
-    lines = path.read_text(encoding='utf-8').splitlines()
-    header = next((i for i, line in enumerate(lines)
-                   if line.startswith('| 编号 | 时间 | 类型 | 剪后原话 |')), None)
-    if header is None:
-        return ''
-    end = next((i for i in range(header + 1, len(lines)) if not lines[i].startswith('|')), len(lines))
-    sections = [line for line in lines[:header]
-                if line.startswith(('语义清单摘要：', '时间为剪后正文时间'))]
-    sections.append('\n'.join(lines[header:end]))
-    cost = next((i for i in range(end, len(lines)) if lines[i].startswith('生成费用说明：')), None)
-    if cost is not None:
-        sections += ['**生成费用**', '\n'.join(lines[cost:]).removeprefix('生成费用说明：').strip()]
-    return '\n\n'.join(sections)
-
-
 def _summary(job, stage: str, **extra) -> dict:
     result = {'job_id': job.job_id, 'job_dir': str(job.job_dir),
               'stage': stage, 'status': job.stages[stage]['status'],
               'revision': job.revision, 'artifacts': job.stages[stage]['artifacts'], **extra}
     if stage == 'visual_direction' and result['status'] == 'ready':
         table = next((r['path'] for r in result['artifacts']
-                      if r['path'].endswith('/visual-routing.md')), None)
+                      if r['path'].endswith('/storyboard.md')), None)
         if table:
-            result['visual_list'] = table
+            result['storyboard'] = table
             if not result.get('user_confirmed') and not any(
                 r['path'].startswith('manifests/visual-authorization-r') for r in result['artifacts']
             ):
-                markdown = _visual_list_for_chat(job.job_dir / table)
-                if markdown:
-                    result['visual_list_markdown'] = markdown
-                    result.setdefault('next', '把完整动效清单和费用直接贴在当前聊天，再请用户确认。')
+                result['storyboard_markdown'] = (job.job_dir / table).read_text(encoding='utf-8')
+                result.setdefault('next', '把八列全片分镜和表尾生成用量直接贴在聊天正文，请用户确认一次。')
     if stage == 'delivery' and result['status'] == 'completed':
         from edit.hd.tools import delivery_approval
         result.update(delivery_approval.current_delivery_status(job))
@@ -204,7 +186,7 @@ def run_speech_cleanup(job_dir: Path, project: Path, video_use_result: Path | No
 
 def run_visual_direction(job_dir: Path, project: Path, director_brief: Path | None = None,
                          treatment: Path | None = None, reviewed_visual_text: Path | None = None,
-                         *, confirmed_local_list=None) -> dict:
+                         *, confirmed_local_list=None, storyboard_plan=None, storyboard_source=None) -> dict:
     from edit.hd.tools import state, visual_plan, visual_confirmation, avatar_profile, contract_artifacts
     job = state.load_job(job_dir)
     if director_brief is None or treatment is None:
@@ -241,12 +223,47 @@ def run_visual_direction(job_dir: Path, project: Path, director_brief: Path | No
         contract_artifacts.write_json_artifact(normalized, director)
         director_brief = normalized
     source = visual_confirmation.prepare_visual_confirmation(job, _path(job, director_brief),
-        _path(job, treatment), reviewed_visual_text=reviewed, confirmed_local_list=confirmed_local_list)
+        _path(job, treatment), reviewed_visual_text=reviewed, confirmed_local_list=confirmed_local_list,
+        storyboard_plan=storyboard_plan, storyboard_source=storyboard_source)
     current = state.load_job(job_dir)
     result = (resume_visual_direction(current, project) if confirmed_local_list is not None
               else _summary(current, 'visual_direction'))
     result['confirmation_source'] = str(source.relative_to(job.job_dir))
     return result
+
+
+def run_storyboard(job_dir: Path, project: Path, source: object, reviewed_visual_text=None,
+                   *, compile_only: bool = False) -> dict:
+    from edit.hd.tools import contract_artifacts, motion_capabilities, state, storyboard, visual_plan
+
+    job = state.load_job(job_dir)
+    if source is None:
+        return _summary(job, 'visual_direction', actions=[{
+            'action': 'provide_storyboard',
+            'argument': '--storyboard',
+            'reference': 'references/storyboard-contract.md',
+            'required': 'Submit one full-film storyboard with one cleaned spoken sentence per body shot.',
+        }])
+    if type(compile_only) is not bool:
+        raise ValueError('storyboard_compile_only must be a boolean')
+    state.require_runnable(job, 'visual_direction')
+    payload = _json(_path(job, source)) if isinstance(source, (str, Path)) else source
+    speech = motion_capabilities._approved_speech(job.job_dir)
+    if not speech:
+        raise ValueError('storyboard requires the approved edited speech clock')
+    timeline = _json(visual_plan._approved_artifact(
+        job, 'edit_structure', '06-edit-structure/timeline-map.json'))
+    compiled = storyboard.compile_storyboard(payload, speech, body_frames=round(timeline['output_duration'] * 24))
+    directory = job.job_dir / '07-visual-confirmation' / 'storyboard-drafts' / contract_artifacts.sha256_json(payload)[:16]
+    directory.mkdir(parents=True, exist_ok=True)
+    director_path, treatment_path = (directory / 'director.json', directory / 'treatment.json')
+    contract_artifacts.write_json_artifact(director_path, compiled.director)
+    contract_artifacts.write_json_artifact(treatment_path, compiled.treatment)
+    if compile_only:
+        return _summary(job, 'visual_direction', storyboard_compiled=True, actions=[],
+                        compiled_director=str(director_path), compiled_treatment=str(treatment_path))
+    return run_visual_direction(job_dir, project, director_path, treatment_path, reviewed_visual_text,
+                                storyboard_plan=compiled.plan, storyboard_source=payload)
 
 
 def _validate_prepared_native_inputs(job, project, director, treatment, *, planned=(), check_expressions=False):
@@ -1041,8 +1058,8 @@ def native_component_adapters(project: Path, job) -> dict:
 
 def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *, payload: dict | None = None,
                   video_use_result: Path | None = None, invocation_path: Path | None = None,
-                  cleanup_plan: Path | None = None, director_brief: Path | None = None,
-                  treatment: Path | None = None, reviewed_visual_text: Path | None = None,
+                  cleanup_plan: Path | None = None, storyboard_input: Path | None = None,
+                  reviewed_visual_text: Path | None = None,
                   review: dict | None = None, component_adapters: dict | None = None,
                   adapter_factory: Path | None = None) -> dict:
     from edit.hd.tools import state
@@ -1063,7 +1080,7 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
         if stage == 'delivery':
             return _finish_stage(job_dir, stage, reused=True)
         if any(value is not None for value in (payload, video_use_result, invocation_path, cleanup_plan,
-                                               director_brief, treatment, reviewed_visual_text, review)):
+                                               storyboard_input, reviewed_visual_text, review)):
             raise ValueError('Stage already completed; explicitly revise it before changing inputs')
         return _summary(job, stage, reused=True)
     _startup(job, project)
@@ -1086,15 +1103,11 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
             try:
                 visual_confirmation.validate_visual_authorization(job)
             except (ValueError, OSError):
-                confirmed_local_list = (payload or {}).get('confirmed_local_list')
-                if confirmed_local_list is None:
-                    summary = _summary(job, stage)
-                    summary['actions'] = [{'action': 'confirm_visual_list',
-                        'visual_list': summary.get('visual_list'),
-                        'required': 'actual user_confirmation matching this Job/revision/artifacts'}]
-                    return summary
-                visual_confirmation.restore_confirmed_local_list(job, confirmed_local_list)
-                job = state.load_job(job_dir)
+                summary = _summary(job, stage)
+                summary['actions'] = [{'action': 'confirm_storyboard',
+                    'storyboard': summary.get('storyboard'),
+                    'required': 'actual user_confirmation matching this Job/revision/artifacts'}]
+                return summary
             return resume_visual_direction(job, project, payload)
         if stage == 'preview':
             from edit.hd.tools import preview_v2
@@ -1135,8 +1148,9 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
     elif stage == 'visual_direction':
         if data.get('realization') is not None:
             return resume_visual_direction(job, project, data)
-        return run_visual_direction(job_dir, project, director_brief, treatment, reviewed_visual_text,
-                                    confirmed_local_list=data.get('confirmed_local_list'))
+        source = storyboard_input if storyboard_input is not None else data.get('storyboard')
+        return run_storyboard(job_dir, project, source, reviewed_visual_text,
+                              compile_only=data.get('storyboard_compile_only', False))
     elif stage == 'visual_assets':
         if component_adapters is None and adapter_factory is not None:
             spec = importlib.util.spec_from_file_location('hd_job_adapters', _path(job, adapter_factory))
@@ -1151,36 +1165,43 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
         subtitles.prepare_subtitles(job)
     elif stage == 'preview':
         from edit.hd.tools import preview_v2
-        # Opening belongs to the final timeline; all semantic items retain the body clock.
-        if data.get('opening') is not None:
-            opening = data['opening']
-        else:
-            from edit.hd.tools import startup, visual_confirmation
-            body_opening = visual_confirmation.approved_body_opening(job)
-            if body_opening is not None:
-                # Preserve the specifically approved native Wake body opening.
-                # Ordinary semantic Wake items have no such declaration.
-                if body_opening.get('candidate_id') != 'lemo-wake:wake':
-                    raise ValueError('Approved body opening declaration is invalid')
-                opening = None
-            else:
-                config = _json(job.job_dir / 'manifests/provider-config.json')
-                if 'video' in startup.selected_channels(config):
-                    return _summary(job, stage, actions=[{'action': 'provide_stage_input',
-                        'stage': stage, 'fields': ['opening'],
-                        'required': 'Bind the approved one-second cover opening as opening.video.',
-                        'production': (
-                            'Use the approved dynamic opening style and channel. The default is layered contour '
-                            'paper cutouts from the whole approved 9:16 cover: preserve all recognizable people, '
-                            'title groups, props and scene elements. After the five fixed cover frames, stagger '
-                            'entries from different directions. Let the person and held props wobble together '
-                            'with decreasing amplitude, then settle for a clear view of the complete title. '
-                            'Supply a 1080x1920 silent 24-frame clip at 24fps. See the cover contract.'
-                        )}])
-                defaults = _json(SKILL / 'references/production-defaults.json')['opening']
-                opening = {'hold_frames': defaults['static_hold_frames'],
-                    'transition_frames': defaults['transition_frames'],
-                    'user_confirmation': visual_confirmation.validate_visual_authorization(job)['payload']['user_confirmation']}
+        from edit.hd.tools import startup, visual_confirmation
+
+        approved = visual_confirmation.validate_visual_authorization(job)
+        storyboard = visual_confirmation.load_approved_storyboard(job, authorization=approved)
+        opening = data.get('opening')
+        if storyboard is not None:
+            planned_opening = storyboard['opening']
+            mode = planned_opening['mode']
+            if mode == 'none':
+                if opening is not None:
+                    raise ValueError('the approved storyboard has no separate cover opening')
+            elif mode == 'static':
+                if opening is not None:
+                    raise ValueError('the static opening is set in the approved storyboard')
+                opening = {'hold_frames': planned_opening['duration_frames'], 'transition_frames': 0,
+                           'user_confirmation': approved['payload']['user_confirmation']}
+            elif opening is None:
+                return _summary(job, stage, actions=[{
+                    'action': 'provide_stage_input', 'stage': stage, 'fields': ['opening'],
+                    'required': 'Bind the approved cover opening movie as opening.video.',
+                    'production': (
+                        'Use the mode and channel in the opening row of the confirmed storyboard. '
+                        'Supply the real silent 1080×1920 clip at 24 fps. For layered paper cutouts, '
+                        'use the whole approved cover and let the person settle after landing.'
+                    ),
+                }])
+            elif not isinstance(opening, dict) or 'video' not in opening:
+                raise ValueError('the approved dynamic storyboard opening requires its video')
+        elif opening is None and visual_confirmation.approved_body_opening(job) is None:
+            config = _json(job.job_dir / 'manifests/provider-config.json')
+            if 'video' in startup.selected_channels(config):
+                return _summary(job, stage, actions=[{'action': 'provide_stage_input',
+                    'stage': stage, 'fields': ['opening'], 'required': 'Bind cover opening as opening.video.'}])
+            defaults = _json(SKILL / 'references/production-defaults.json')['opening']
+            opening = {'hold_frames': defaults['static_hold_frames'],
+                       'transition_frames': defaults['transition_frames'],
+                       'user_confirmation': approved['payload']['user_confirmation']}
         preview_v2.prepare_preview_v2(job, opening=opening, music=data.get('music'),
                                       broll_bubbles=data.get('broll_bubbles'),
                                       keyword_style=data.get('keyword_style'))
@@ -1222,7 +1243,7 @@ def execute_stage(job_dir: Path, project: Path, stage: str | None = None, **opti
         stage = None
         payload = None
         if requested == 'visual_direction':
-            for name in ('director_brief', 'treatment', 'reviewed_visual_text'):
+            for name in ('storyboard_input', 'reviewed_visual_text'):
                 current_options.pop(name, None)
         current_options.pop('review', None)
 
@@ -1253,7 +1274,7 @@ def main() -> int:
                         help='Read-only runnable check; do not refresh preflight or execute tools')
     parser.add_argument('--project-root', type=Path)
     for option in ('input-json', 'review-json', 'video-use-result', 'invocation-json', 'cleanup-plan',
-                   'director-brief', 'treatment', 'reviewed-visual-text', 'adapter-factory'):
+                   'storyboard', 'reviewed-visual-text', 'adapter-factory'):
         parser.add_argument('--' + option, type=Path)
     args = parser.parse_args()
     try:
@@ -1270,7 +1291,7 @@ def main() -> int:
                 payload=_json(args.input_json) if args.input_json else None,
                 review=_json(args.review_json) if args.review_json else None,
                 video_use_result=args.video_use_result, invocation_path=args.invocation_json,
-                cleanup_plan=args.cleanup_plan, director_brief=args.director_brief, treatment=args.treatment,
+                cleanup_plan=args.cleanup_plan, storyboard_input=args.storyboard,
                 reviewed_visual_text=args.reviewed_visual_text, adapter_factory=args.adapter_factory)
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         result = {'error': str(error)}

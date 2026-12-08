@@ -105,6 +105,21 @@ class _PreparedRender:
 
 
 @dataclass(frozen=True)
+class OverlayArtwork:
+    """Layout metadata for a separately approved, continuous native alpha clip."""
+
+    component_id: str
+    render_window: Mapping[str, Any]
+    safe_zone: Mapping[str, Any]
+    output_sha256: str
+    kind: str = "code_generated"
+    z_index: int = 0
+    layout_slot: str = "main_overlay"
+    opacity: float = 1.0
+    artifact_media_type: str = "video"
+
+
+@dataclass(frozen=True)
 class _OverlayPlacement:
     x: int
     y: int
@@ -539,7 +554,7 @@ def _prepare_render(
 
 
 def _layout(
-    artifact: broll_component_executor.ComponentArtifact,
+    artifact: broll_component_executor.ComponentArtifact | OverlayArtwork,
     layer_role: str,
 ) -> tuple[int, int, int, int, bool]:
     slot = artifact.layout_slot
@@ -612,7 +627,7 @@ def _overlay_frame_bounds(
 
 def _automatic_overlay_layouts(
     recipe: Mapping[str, Any],
-    artifacts: tuple[broll_component_executor.ComponentArtifact, ...],
+    artifacts: tuple[broll_component_executor.ComponentArtifact | OverlayArtwork, ...],
     paths: tuple[Path, ...],
 ) -> tuple[dict[str, _OverlayPlacement], tuple[_OverlayPanel, ...]]:
     if recipe["composition"]["family"] != "aroll_with_overlay":
@@ -663,6 +678,10 @@ def _automatic_overlay_layouts(
             count = 1 if is_image else duration
             crop = {"left": left, "top": top, "width": width, "height": height}
             bounds = _overlay_frame_bounds(path, count, **crop, min_alpha=32 if fixed_position else 1)
+            if type(artifact) is OverlayArtwork and (
+                duration - 1 not in bounds or bounds[duration - 1][4] <= 0
+            ):
+                raise SegmentRenderError("independent alpha artwork must retain visible content through its approved final frame")
             if not bounds and fixed_position:
                 bounds = _overlay_frame_bounds(path, count, **crop, min_alpha=1)
             if not bounds:
@@ -735,6 +754,8 @@ def _automatic_overlay_layouts(
         start = max(group[0][0].render_window["start_frame"], min(by_frame) - 2)
         end = max(by_frame) + 1
         window_end = max(artifact.render_window["end_frame"] for artifact, *_ in group)
+        if all(type(artifact) is OverlayArtwork for artifact, *_ in group):
+            start, end = group[0][0].render_window["start_frame"], window_end
         panels.append(_OverlayPanel(board_x, board_y, board_right - board_x, board_bottom - board_y,
                                     start, end, window_end, anchored=has_target_pin))
     return placements, tuple(panels)
@@ -923,7 +944,7 @@ def _overlay_exit_weights(panels: tuple[_OverlayPanel, ...]) -> tuple[str, str] 
 
 def build_filter_graph(
     recipe: Mapping[str, Any],
-    artifacts: tuple[broll_component_executor.ComponentArtifact, ...],
+    artifacts: tuple[broll_component_executor.ComponentArtifact | OverlayArtwork, ...],
     *,
     frames: int,
     camera_framings: Mapping[str, dict] | None = None,
@@ -1036,7 +1057,10 @@ def build_filter_graph(
         filters.extend(_overlay_panel_filters(panel, canvas_index))
         canvas_index += 1
     for input_position, artifact in ordered:
-        if type(artifact) is not broll_component_executor.ComponentArtifact:
+        if type(artifact) is OverlayArtwork:
+            if family != "aroll_with_overlay" or presenter_mode != "full_frame":
+                raise SegmentRenderError("independent alpha artwork needs a full-frame overlay composition")
+        elif type(artifact) is not broll_component_executor.ComponentArtifact:
             raise SegmentRenderError("component artifact type is invalid")
         component = components_by_id.get(artifact.component_id)
         if type(component) is not dict or component.get("kind") != artifact.kind:

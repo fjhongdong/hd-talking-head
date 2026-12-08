@@ -13,13 +13,13 @@ description: 将用户提供的口播视频和文稿整理、剪辑、制作视�
 
 已接通的动效要从[正式动效库](references/motion-capability-library.md)开放给新 Job。选中后按对应原生入口制作。
 
-启动时只请用户选定本期的生图渠道和模型、生视频渠道和模型，已有本期明确选择时直接沿用。服务固定管理模型时按真实工具标明。画幅、帧率、开场和音频按下列制作约定执行，无需再作为配置确认。转写上传授权独立处理，新增生成次数及费用随整张清单确认。
+启动时只请用户选定本期的生图渠道和模型、生视频渠道和模型，已有本期明确选择时直接沿用。服务固定管理模型时按真实工具标明。画幅、帧率、开场和音频按下列制作约定执行，无需再作为配置确认。转写上传授权独立处理，新增生成次数及费用随全片分镜表确认。
 
 1. 按[文稿与时间](references/stage-contracts.md#文稿与时间)校对实际口播，剪除口误和异常停顿，保留开场白、自然呼吸和原声音画时钟。在内容分析阶段从实际原话选好分布在全片的[身后大字候选词](references/subtitle-style-contract.md#人物身后大字)。
-2. 按[动效数量与节奏](references/visual-quality-contract.md#动效数量与节奏)从剪后口播找出能独立拍清的变化，分别定贴片与 B-roll 的数量。选模板前先定本片统一的造型、材质与跨镜共用物件，并按[画面多样性](references/visual-quality-contract.md#画面多样性)安排各镜的场景、景别和动作。每项 `visual_task` 写出能看见的场景、人物或道具、触发、动作过程与结果。贴片用 `overlay_action`，有动作的 B-roll 用组件的 `scene_action`。先把主体、对照物和必要文字放进竖屏构图，短提示随对应物件或结果出现。按口播词锚安排起势、接触、落定和停留，需要补生中间关键帧的镜头在这一步列入生成清单，再匹配一次。在适配的候选里先最大化渠道、再最大化模板，最后校时。
-3. 把完整动效清单和费用直接发在当前聊天正文，再请用户确认。逐条列编号、类型、时间、画面与动作、渠道、模板及新增生成。优先使用阶段返回的 `visual_list_markdown`。已有明确确认的本地清单可按[接续入口](references/stage-runner.md#接续已确认的本地清单)登记。新增付费调用先核对[当前授权](references/visual-assets-preflight.md#清单与授权)。
+2. 按[八列全片分镜](references/storyboard-contract.md)编排。一句实际口播一行，片头和独立无口播段也列入。先定真人、资料、AI 动效及画面与动作，再选渠道和模板。连续 B-roll 与贴片在起始镜写覆盖范围，后续镜写本句承接或变化。主画面切换时要保留的贴片使用独立层，给出入场和退场时间。每镜明确关键词、屏显、节奏及接下一镜的方式。按[动效创作要求](references/visual-quality-contract.md#动效创作要求)设计主体、词锚、接触、结果与停留。
+3. 用 `run.py run_stage --storyboard` 编译制作输入，把返回的 `storyboard_markdown` 八列全表和表尾用量直接发在当前聊天，一次确认。AI 动效、本地合成和资料复用写在对应镜头。表内同一次生成的跨镜引用只计一次。新增付费调用按[当前授权](references/visual-assets-preflight.md#清单与授权)执行。
 4. 首次制作按[动效创作要求](references/visual-quality-contract.md#动效创作要求)用镜头局部帧摆好起点、真实触发、过渡和可见结果。生图驱动的连续动作用[关键姿势与接触帧](references/visual-quality-contract.md#生图关键帧与动作衔接)补齐中间过程。对白气泡的文字在[最终画面平面单独横排居中](references/motion-text-readability.md#对白气泡)，随对应说话或反应出现。让观众看见点中对应按钮、手与物件接触、固定遮挡与后来揭示的先后。用关键道具或界面的近景定尺度，必要的[短提示](references/motion-text-readability.md#短提示与切镜)随对象出现并留足稳定读期。原生 Skill 使用[首次制作交接](references/native-motion-call-contract.md)的画幅、字号、本镜字幕和小窗安全区，贴片摆位沿用现有合成器。
-5. 由 `run.py run_stage` 完成正式字幕、带编号的合成，发本 Job 的待确认视频供用户观看。按原编号[局部返修](references/visual-revision-reuse.md)。用户确认后在[统一交付目录](references/stage-runner.md#统一交付目录)发布一份 `成片.mp4` 和两张封面，收口同一任务的旧成片副本。
+5. 由 `run.py run_stage` 完成正式字幕、带编号的合成，发本 Job 的待确认视频供用户观看。按分镜号[局部返修](references/visual-revision-reuse.md)。用户确认后在[统一交付目录](references/stage-runner.md#统一交付目录)发布一份 `成片.mp4` 和两张封面，收口同一任务的旧成片副本。
 
 生产阶段的技术检查、交付和用户人工终验统一按[阶段合同](references/stage-contracts.md#制作交付与状态)。用户明确要求单独确认封面时，按[封面合同](references/cover-contract.md)展示并等待本期采用意见。
 
@@ -31,7 +31,7 @@ description: 将用户提供的口播视频和文稿整理、剪辑、制作视�
 - 默认封面使用 Punk「超大标题图文穿插」。按[封面标题样式](references/cover-title-style.md)把主标题的看点做成一个看得懂的场景，再让大字与人物或道具发生具体互动。用[封面制作入口](references/cover-contract.md)分别编排两种画幅，将场景和标题一起首轮生成。用户指定的风格与文案优先。
 - 交付封面包含成片所用 9:16 图和[独立满版构图的 3:4 图](references/cover-contract.md)。规划时将所需生成次数与费用列全；已有合格文件直接复用，整理目录不触发生图、不重做成片。缺少独立 3:4 时先按本期授权补齐，不以裁切 9:16 代替。归档入口和同名版本规则见[执行入口](references/stage-runner.md#统一交付目录)。
 - 字幕只呈现真实口播。画内文字和专名按[动效文字排版](references/motion-text-readability.md)处理。
-- 正式字幕组件沿用 TalkCraft 样式，按真实词钟点亮已确认的关键词。全画幅真人口播同步用[身后大字](references/subtitle-style-contract.md#人物身后大字)强调原话里 2～3 个字的关键词。在安排 B-roll 时给关键口播留出真人时窗。字形够大够长，两侧朝人物身后收透视，随相关口播停留约 2.4 秒。本期采用毛毡大字时，从首次合成使用同一[毛毡字样式](references/subtitle-style-contract.md#人物身后大字)。正式编号组件使用清单编号，首个编号牌距画面右边和下边各 24px，重叠时向上排列。片头与无动效时段留空。参见[正式合成](references/stage-runner.md#正式合成)。
+- 正式字幕组件沿用 TalkCraft 样式，按真实词钟点亮已确认的关键词。全画幅真人口播同步用[身后大字](references/subtitle-style-contract.md#人物身后大字)强调原话里 2～3 个字的关键词。在安排 B-roll 时给关键口播留出真人时窗。字形够大够长，两侧朝人物身后收透视，随相关口播停留约 2.4 秒。本期采用毛毡大字时，从首次合成使用同一[毛毡字样式](references/subtitle-style-contract.md#人物身后大字)。正式编号组件使用分镜号，首个编号牌距画面右边和下边各 24px，重叠时向上排列。无口播的片头留空。参见[正式合成](references/stage-runner.md#正式合成)。
 - 清单确认前检查有效停留和相邻切换。紧邻的 B-roll 优先连成一组，小窗保持连续。中间有必要贴片时，先尝试把图文动作衔接进同一组，也可给确实需要全屏的真人动作留足时间。参见[视觉校时](references/visual-quality-contract.md)。
 - 透明贴片与全屏 B-roll 使用实际支持的原生入口。所有透明贴片由合成器统一加[烟灰色半透明薄圆角动底板](references/native-motion-call-contract.md#贴片摆位)，每组按实际内容自动撑开。底板与内容同步完成一侧靠近、过正、另一侧靠近和缓收，按本镜时长演完整个过程。首次逐镜生成时自动放大偏小的独立图文组并水平居中，为脸、手势和字幕留出空间。
 - 第三方动效只提供无声画面，最终保留用户口播；已授权的音效由母片统一合成。优先调用原生画面导出接口，执行与该输出有关的原生技术检查；不要求先制作完整有声影片，也不将未使用的配音、混音或音轨检查作为画面交付条件。

@@ -123,12 +123,33 @@ def approved_keyword_index(job: state.JobState) -> dict[str, tuple[str, ...]]:
     }
 
 
+def _emphasis_keywords(
+    segment: Mapping[str, Any],
+    keyword_index: Mapping[str, tuple[str, ...]],
+    storyboard_plan: Mapping[str, Any] | None,
+    word_start: float | None = None,
+) -> list[str]:
+    rows = [row for row in storyboard_plan["rows"]
+            if row["segment_id"] == segment["segment_id"]] if storyboard_plan is not None else []
+    if rows:
+        return list(dict.fromkeys(
+            keyword for row in rows
+            if word_start is None or row["start_frame"] <= round(word_start * 24) < row["end_frame"]
+            for keyword in row["keywords"]
+        ))
+    return list(dict.fromkeys(
+        keyword for item_id in segment["content_item_ids"]
+        for keyword in keyword_index.get(str(item_id), ())
+    ))
+
+
 def validate_emphasis(
     render_plan: Mapping[str, Any],
     keyword_index: Mapping[str, tuple[str, ...]],
     segments: list[Mapping[str, Any]],
     *,
     emphasis_times: Mapping[str, float],
+    storyboard_plan: Mapping[str, Any] | None = None,
 ) -> None:
     by_id = {str(segment["segment_id"]): segment for segment in segments}
     last_keyword_time: dict[str, float] = {}
@@ -137,12 +158,10 @@ def validate_emphasis(
         segment = by_id.get(str(cue["segment_id"]))
         if segment is None:
             raise SubtitlesV2Error("subtitle cue has no approved visual segment")
-        allowed = {
-            _compact_text(keyword)
-            for item_id in segment["content_item_ids"]
-            for keyword in keyword_index.get(str(item_id), ())
-        }
         emphasis = cue["emphasis_words"]
+        allowed = {_compact_text(keyword) for keyword in _emphasis_keywords(
+            segment, keyword_index, storyboard_plan, emphasis_times.get(cue["id"])
+        )}
         if len(emphasis) > 1 or any(
             _compact_text(word) not in allowed or word not in cue["text"] for word in emphasis
         ):
@@ -326,6 +345,7 @@ def build_render_plan(
     renderer_cues: list[dict[str, Any]] | None = None,
     protected_phrases: tuple[str, ...] = (),
     native_caption_sources: Mapping[str, Mapping[str, Any]] | None = None,
+    storyboard_plan: Mapping[str, Any] | None = None,
 ) -> dict[str, object]:
     mapped = _display_punctuation(subtitles._map_words(words, timeline))
     duration = float(visual_plan["duration"])
@@ -358,12 +378,7 @@ def build_render_plan(
             continue
         used_words.update(indices)
         selected = [mapped[index] for index in indices]
-        keywords = [
-            keyword
-            for item_id in segment["content_item_ids"]
-            for keyword in keyword_index.get(str(item_id), ())
-        ]
-        keywords = list(dict.fromkeys(keywords))
+        keywords = _emphasis_keywords(segment, keyword_index, storyboard_plan)
         cue_type = "emphasis"
         box = subtitles._layout_box({"safe_zones": zones}, cue_type)
         if placement == "beside_avatar":
@@ -461,6 +476,8 @@ def build_render_plan(
                     {**cue, "emphasis_words": [visible_keyword]}, chunk,
                     long_keyword=long_keyword)
                 word_start = float(rendered["emphasis"]["start"])
+                if keyword not in _emphasis_keywords(segment, keyword_index, storyboard_plan, word_start):
+                    continue
                 if (word_start - last_keyword_time.get(_compact_text(keyword), float("-inf"))
                         >= _SAME_KEYWORD_COOLDOWN_SECONDS
                         and word_start - last_emphasis_time >= _EMPHASIS_GAP_SECONDS):
@@ -508,7 +525,8 @@ def build_render_plan(
         "cues": cues,
     }
     plan = subtitles.validate_subtitle_plan(plan)
-    validate_emphasis(plan, keyword_index, list(visual_plan["segments"]), emphasis_times=emphasis_times)
+    validate_emphasis(plan, keyword_index, list(visual_plan["segments"]),
+                      emphasis_times=emphasis_times, storyboard_plan=storyboard_plan)
     return plan
 
 
@@ -645,6 +663,7 @@ def _wrapper(
     *,
     terminology_report: Mapping[str, Any] | None = None,
     renderer_input: Mapping[str, Any] | None = None,
+    storyboard_plan: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     base = {
         "schema_version": 3 if terminology_report is not None else 2,
@@ -655,6 +674,8 @@ def _wrapper(
     }
     if terminology_report is not None:
         base["terminology_review"] = dict(terminology_report)
+    if storyboard_plan is not None:
+        base["storyboard_plan_sha256"] = contract_artifacts.sha256_json(storyboard_plan)
     if renderer_input is not None:
         base["schema_version"] = 4
         base["renderer_input"] = dict(renderer_input)
@@ -919,6 +940,9 @@ def _validate_published(job: state.JobState) -> Path:
     analysis = content_analysis.load_approved_content_analysis(job)
     transcript, timeline, visual_plan, upstream_records = _load_inputs(job)
     payload = _validate_generation(target, records)
+    storyboard_plan = visual_confirmation.load_approved_storyboard(job)
+    storyboard_hash = (contract_artifacts.sha256_json(storyboard_plan)
+                       if storyboard_plan is not None else None)
     _validate_terminology_binding(job, payload)
     render_plan = payload.get("render_plan")
     if (
@@ -927,6 +951,7 @@ def _validate_published(job: state.JobState) -> Path:
         or payload.get("visual_plan_sha256") != visual_plan["visual_plan_sha256"]
         or not isinstance(render_plan, Mapping)
         or render_plan.get("source_bindings") != upstream_records
+        or payload.get("storyboard_plan_sha256") != storyboard_hash
     ):
         raise SubtitlesV2Error("published subtitle bindings changed")
     renderer_cues: list[dict[str, Any]] = []
@@ -941,6 +966,7 @@ def _validate_published(job: state.JobState) -> Path:
         renderer_cues=renderer_cues,
         native_caption_sources=_native_caption_sources(job, visual_plan,
             subtitles._validate_words(transcript), subtitles._validate_timeline(timeline)),
+        storyboard_plan=storyboard_plan,
     )
     if (rebuilt != render_plan or payload["renderer_input"] !=
             talkcraft_subtitles.renderer_input(rebuilt, renderer_cues)):
@@ -1121,6 +1147,7 @@ def _prepare_subtitles_v2_locked(job: state.JobState) -> Path:
     state.require_runnable(job, "subtitles")
     analysis = content_analysis.load_approved_content_analysis(job)
     keyword_index = approved_keyword_index(job)
+    storyboard_plan = visual_confirmation.load_approved_storyboard(job)
     transcript, timeline, visual_plan, records = _load_inputs(job)
     event_ids_by_segment = _load_event_ids(job)
     segments = visual_plan.get("segments") if isinstance(visual_plan, Mapping) else None
@@ -1147,6 +1174,7 @@ def _prepare_subtitles_v2_locked(job: state.JobState) -> Path:
         event_ids_by_segment=event_ids_by_segment,
         renderer_cues=renderer_cues,
         native_caption_sources=_native_caption_sources(job, visual_plan, words, mapped_timeline),
+        storyboard_plan=storyboard_plan,
     )
     try:
         terminology_report = _build_terminology_review(job, words, keyword_index)
@@ -1159,6 +1187,7 @@ def _prepare_subtitles_v2_locked(job: state.JobState) -> Path:
         render_plan,
         terminology_report=terminology_report,
         renderer_input=talkcraft_subtitles.renderer_input(render_plan, renderer_cues),
+        storyboard_plan=storyboard_plan,
     )
     reuse_source: Path | None = None
     baseline_records: list[dict[str, object]] | None = None

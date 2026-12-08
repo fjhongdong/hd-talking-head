@@ -43,7 +43,7 @@ python3 <skill>/scripts/verify_broll_template.py
 
 ## 生产接口的模板身份
 
-新计划先经 `scripts/select_broll_skills.py` 发现真实入口、处理语义评审并协调整片。正式 `prepare_visual_direction` 增加明确的 `treatment_path`，Skill 管理的 Job 缺少当前 `skill_selection` 即停止；编译后的模板和完整绑定也须符合选型。该门只约束新发布，不倒改旧产物或补写历史记录。格式和命令以 [B-roll 唯一选型入口](broll-capability-router.md#唯一选型入口与记录) 为准；不把 `candidate_snapshots` 改为跨 Skill 决策库。
+新计划先经 `scripts/select_broll_skills.py` 发现真实入口、处理语义评审并协调整片。提交 `run_stage --storyboard` 时，内部编译将分镜派生的 treatment 传给 `prepare_visual_direction`。需要选型的 Job 要有当前 `production.skill_selection`，编译后的模板和完整绑定须符合选型。格式和命令见 [B-roll 唯一选型入口](broll-capability-router.md#唯一选型入口与记录)。
 
 - 代码组件必须将模板的 10 个来源字段同时冻结在 `source_bindings` 与 ShotRecipe 中，见正式生产绑定。标准 `visual_plan` 编译器可以直接消费已冻结字段，不依赖聊天外另传候选集合。
 - 候选集合只在首次选择模板时使用。候选结果与绑定中已有字段冲突立即失败；不允许以“重新路由”为由覆盖用户已批准模板。

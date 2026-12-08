@@ -30456,7 +30456,7 @@
         "不是通用日历或任务执行证明；仍需审查中文容量和主体动作。"
       ],
       "reviewed_sources": {
-        "references/broll-capability-router.md": "7719446a53981947ccaeb2b44388b790e59c2729ee053392958f4932d87fc4af",
+        "references/broll-capability-router.md": "ec7179b37da4d32c75ee6b6369849b250a1f8a9380b950febf79b39d4bb504a8",
         "scripts/hyperframes_native_adapter.py": "c111d0234becc93a280c2e61f323c1abf08cb868c10cd982b2f94bdac45d4855",
         "vendor/hyperframes/registry/components/beat-timeline/beat-timeline.html": "19c6528e970766422978e26d5ac483bfe2c711b7fdcaf1f8a28805a4a53f584c"
       },
@@ -30511,7 +30511,7 @@
         "只用公开 native slots；不把聊天卡片扩展成任意长历史。"
       ],
       "reviewed_sources": {
-        "references/broll-capability-router.md": "7719446a53981947ccaeb2b44388b790e59c2729ee053392958f4932d87fc4af",
+        "references/broll-capability-router.md": "ec7179b37da4d32c75ee6b6369849b250a1f8a9380b950febf79b39d4bb504a8",
         "scripts/hyperframes_native_adapter.py": "c111d0234becc93a280c2e61f323c1abf08cb868c10cd982b2f94bdac45d4855",
         "vendor/hyperframes/registry/components/chat-message/chat-message.html": "fe9b9e0dd4c886843713116811688565c6fea3995cbb52f8c2e044106072715a"
       },
@@ -30569,7 +30569,7 @@
         "不将系统通知误作真实业务流程或成功证明；需要明确提醒语义。"
       ],
       "reviewed_sources": {
-        "references/broll-capability-router.md": "7719446a53981947ccaeb2b44388b790e59c2729ee053392958f4932d87fc4af",
+        "references/broll-capability-router.md": "ec7179b37da4d32c75ee6b6369849b250a1f8a9380b950febf79b39d4bb504a8",
         "scripts/hyperframes_native_adapter.py": "c111d0234becc93a280c2e61f323c1abf08cb868c10cd982b2f94bdac45d4855",
         "vendor/hyperframes/registry/blocks/macos-notification/macos-notification.html": "bd6547f25f1c80c0d7dbdef0344627e92d57ace5e31237610928700b0a664d85"
       },
@@ -30627,7 +30627,7 @@
         "只使用公开原生 slots；不把页面轮播当作真实操作成功证据。"
       ],
       "reviewed_sources": {
-        "references/broll-capability-router.md": "7719446a53981947ccaeb2b44388b790e59c2729ee053392958f4932d87fc4af",
+        "references/broll-capability-router.md": "ec7179b37da4d32c75ee6b6369849b250a1f8a9380b950febf79b39d4bb504a8",
         "scripts/hyperframes_native_adapter.py": "c111d0234becc93a280c2e61f323c1abf08cb868c10cd982b2f94bdac45d4855",
         "vendor/hyperframes/registry/components/screen-flow-carousel/screen-flow-carousel.html": "db49f679a66fb4505e07d395bff8188ae568fbfac36a50c94f1e58fcd925e11a"
       },

@@ -43,6 +43,38 @@ def _exact(root, record):
         raise VisualConfirmationError("confirmed visual evidence changed: " + record["path"])
     return path
 
+
+def verify_storyboard_overlay_media(job, storyboard):
+    """Bind a prepared native alpha output before issuing the confirmation table."""
+    tracks = storyboard.get("overlay_tracks", [])
+    if not tracks:
+        return
+    from scripts.overlay_studio_adapter import create_artifact_probe
+
+    probe = create_artifact_probe(ffprobe_executable=shutil.which("ffprobe")).probe
+    contract = {"width": 1080, "height": 1920, "fps": 24, "alpha": True}
+    for track in tracks:
+        try:
+            media = _exact(job.job_dir, track["media"])
+            receipt = _read(_exact(job.job_dir, track["native_receipt"]))
+            outputs = [item for item in receipt["assets"] if item.get("media") == track["media"]]
+            if len(outputs) != 1:
+                raise ValueError("native handoff must identify this alpha output once")
+            output = outputs[0]
+            for field in ("channel", "template"):
+                if field in output and output[field] != track[field]:
+                    raise ValueError("native handoff differs from the planned route")
+            if "original_native_media" in output:
+                _exact(job.job_dir, output["original_native_media"])
+            expected_frames = track["end_frame"] - track["start_frame"]
+            facts = probe(media, "video", contract)
+            if (facts["frame_count"] != expected_frames
+                    or abs(facts["duration"] - expected_frames / 24) > 1e-6):
+                raise ValueError(f"native alpha output must cover exactly {expected_frames} frames")
+        except (TypeError, KeyError, ValueError, OSError, subprocess.SubprocessError) as error:
+            raise VisualConfirmationError(f"贴片 {track['id']} 的原生透明源不可用：{error}") from error
+
+
 NATIVE_RESULT_MODULES = {'lemo-wake': 'lemo_wake_adapter', 'video-talkcraft': 'talkcraft_skill_adapter',
                          'barty-motion-graphics': 'motion_native_skill_adapter', 'bang-motion': 'motion_native_skill_adapter',
                          'mg-styles-15': 'motion_native_skill_adapter', 'video-shotcraft': 'motion_native_skill_adapter', 'bb-video': 'motion_native_skill_adapter', **CREATIVE_SKILL_ADAPTERS}
@@ -418,6 +450,33 @@ def number_visual_rows(rows, numbering=None):
 def approved_numbered_rows(job):
     proposal = validate_visual_authorization(job)["source"]
     return number_visual_rows(proposal["rows"], proposal.get("numbering"))
+
+def load_approved_storyboard(job, *, authorization=None):
+    """Read the normalized timing from the same confirmed source as generation."""
+    approved = validate_visual_authorization(job) if authorization is None else authorization
+    record = approved["source"]["inputs"].get("storyboard")
+    return _read(_exact(job.job_dir, record)) if record else None
+
+
+def approved_storyboard_numbered_rows(job, *, storyboard=None):
+    """Expose stable shot numbers to the existing review badge compositor."""
+    if storyboard is None:
+        approved = validate_visual_authorization(job)
+        storyboard = load_approved_storyboard(job, authorization=approved)
+        if storyboard is None:
+            proposal = approved["source"]
+            return number_visual_rows(proposal["rows"], proposal.get("numbering"))
+    return [
+        {
+            "row_id": row["shot_id"],
+            "number": row["number"],
+            "start": row["start_frame"] / 24,
+            "end": row["end_frame"] / 24,
+        }
+        for row in storyboard["rows"] if row.get("segment_id") is not None
+        and row["kind"] == "speech"
+    ]
+
 
 def approved_body_opening(job):
     """Read an explicit body opening from the already confirmed treatment."""
@@ -795,7 +854,7 @@ def _confirmed_local_selection(job, director, treatment, record):
 
 
 def prepare_visual_confirmation(job, director_path, treatment_path, reviewed_visual_text=None,
-                                *, confirmed_local_list=None):
+                                *, confirmed_local_list=None, storyboard_plan=None, storyboard_source=None):
     from . import state, visual_plan, motion_capabilities, startup, confirmed_content
     state.require_runnable(job, "visual_direction")
     treatment = _read(treatment_path)
@@ -902,6 +961,11 @@ def prepare_visual_confirmation(job, director_path, treatment_path, reviewed_vis
                     if any(key in binding and binding[key] != chosen[key] for key in ("provider", "model", "endpoint_id")):
                         raise VisualConfirmationError("AI row differs from this Job selected generation channel")
     content = {"director": director, "treatment": treatment, "reviewed_visual_text": reviewed_visual_text}
+    if storyboard_plan is not None:
+        if storyboard_source is None or confirmed_local_list is not None:
+            raise VisualConfirmationError("storyboard source and compiled plan must be confirmed together")
+        verify_storyboard_overlay_media(job, storyboard_plan)
+        content.update(storyboard=storyboard_plan, storyboard_source=storyboard_source)
     if confirmed_local_list is not None:
         content['confirmed_local_list'] = confirmed_local_list
     source_id = artifacts.sha256_json(content)[:16]
@@ -917,16 +981,30 @@ def prepare_visual_confirmation(job, director_path, treatment_path, reviewed_vis
         displayed_path = root / 'confirmed-local-table.md'
         artifacts.write_bytes_atomic(displayed_path, displayed_table)
         files['confirmed_local_table'] = _record(job.job_dir, displayed_path)
+    if storyboard_plan is not None:
+        from . import storyboard
+
+        table = root / "storyboard.md"
+        markdown = storyboard.markdown(storyboard_plan, numbered_rows, steps,
+                                       treatment.get("generation_plan", {}).get("cost_note", "按本次确认规格执行"))
+        artifacts.write_bytes_atomic(table, markdown.encode("utf-8"))
+        files["storyboard_table"] = _record(job.job_dir, table)
     proposal = {"schema_version": 1, "kind": SCHEMA, "source_id": source_id,
                 "job_id": job.job_id, "job_dir": str(job.job_dir), "revision": job.revision,
                 "inputs": files, "provider_config_sha256": config_sha,
                 "rows": rows, "numbering_scope_id": numbering_scope_id,
-                "semantic_summary": {k: semantic_plan[k] for k in ("overlay_count", "broll_count")},
+                "semantic_summary": {
+                    "overlay_count": semantic_plan["overlay_count"] + len((storyboard_plan or {}).get("overlay_tracks", [])),
+                    "broll_count": semantic_plan["broll_count"],
+                },
                 "numbering": numbering, "generation_steps": steps,
                 "query_bindings": _record(job.job_dir, job.job_dir / "manifests/generation-channels.json")
                     if (job.job_dir / "manifests/generation-channels.json").is_file() else None}
     proposal_path = root / "proposal.json"
     artifacts.write_json_artifact(proposal_path, proposal)
+    if storyboard_plan is not None:
+        state.mark_visual_ready(job, [proposal_path, *(_path(job.job_dir, r["path"]) for r in files.values())])
+        return proposal_path
     cell = _display_cell
     visual_task = _display_visual_task
     lines = ["# 本视频贴片与 B-roll 完整清单", "",

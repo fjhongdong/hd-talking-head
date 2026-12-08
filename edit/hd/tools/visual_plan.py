@@ -1954,13 +1954,19 @@ def _publish_plan_generation(
         plan_payload = contract_artifacts.canonical_json_bytes(plan)
         numbering = None
         semantic_summary = None
+        storyboard_review = None
         if (job.root / "job-context.json").exists() or (job.root / "00-user-provided").exists():
-            from .visual_confirmation import approved_numbered_rows, validate_visual_authorization
-            numbering = {row["row_id"]: row["number"] for row in approved_numbered_rows(job)}
-            semantic_summary = validate_visual_authorization(job)["source"]["semantic_summary"]
-        review_payload = _review_text(plan, reviewed_visual_text, skill_selection,
-                                      overlay_alignment_report,
-                                      overlay_selection_report, numbering, semantic_summary).encode("utf-8")
+            from .visual_confirmation import _exact, number_visual_rows, validate_visual_authorization
+            proposal = validate_visual_authorization(job)["source"]
+            if record := proposal["inputs"].get("storyboard_table"):
+                storyboard_review = _exact(job.job_dir, record).read_bytes()
+            else:
+                numbering = {row["row_id"]: row["number"]
+                             for row in number_visual_rows(proposal["rows"], proposal.get("numbering"))}
+                semantic_summary = proposal["semantic_summary"]
+        review_payload = (storyboard_review if storyboard_review is not None else
+                          _review_text(plan, reviewed_visual_text, skill_selection, overlay_alignment_report,
+                                       overlay_selection_report, numbering, semantic_summary).encode("utf-8"))
         published_payload_paths = (
             "07-visual-direction/visual-plan.json",
             "07-visual-direction/visual-routing.md",
@@ -2110,7 +2116,9 @@ def _skill_selection_for_publication(
             planned_timing = any(
                 semantic_visual_plan.component_timing(row, key) is not None
                 for key, row in semantic_visual_plan.component_semantic_rows(treatment).items())
-            if source_proposal and ('confirmed_local_list' in source_proposal['inputs'] or planned_timing):
+            if source_proposal and (
+                    {'confirmed_local_list', 'storyboard'} & source_proposal['inputs'].keys() or planned_timing
+            ):
                 original = visual_confirmation._read(visual_confirmation._exact(
                     job.job_dir, source_proposal['inputs']['treatment']))
                 approved_selection = original['skill_selection']

@@ -115,7 +115,29 @@ def _cache_reference(args: argparse.Namespace) -> dict[str, Any]:
 
 def _revise(args: argparse.Namespace) -> dict[str, Any]:
     job = load_job(Path(args.job))
-    revise(job, args.stage, args.reason, artifact_scope=tuple(args.artifact_scope))
+    scope = tuple(args.artifact_scope)
+    if args.shot:
+        from . import visual_confirmation
+
+        if scope:
+            raise WorkflowError("use either storyboard shot numbers or artifact scope")
+        plan = visual_confirmation.load_approved_storyboard(job)
+        if plan is None:
+            raise WorkflowError("the current Job has no approved storyboard")
+        shots = {row["shot_id"]: row for row in plan["rows"]}
+        scenes = []
+        for key in args.shot:
+            row = shots.get(key)
+            if row is None and key.isdecimal():
+                row = next((r for r in plan["rows"] if r.get("number") == int(key)), None)
+            if row is None:
+                raise WorkflowError(f"unknown storyboard shot {key}")
+            if row.get("segment_id") is not None:
+                scenes.append(row["segment_id"])
+            elif args.stage in {"visual_direction", "visual_assets"}:
+                raise WorkflowError(f"shot {key} has no body scene; revise its opening or preview stage")
+        scope = tuple(dict.fromkeys(scenes))
+    revise(job, args.stage, args.reason, artifact_scope=scope)
     return _summary(job)
 
 
@@ -176,6 +198,7 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--ai-attempts", required=True, type=_non_negative_int)
         if name == "revise":
             command.add_argument("--artifact-scope", action="append", default=[])
+            command.add_argument("--shot", action="append", default=[], help="Approved storyboard shot number")
         command.set_defaults(handler=handler)
     return parser
 

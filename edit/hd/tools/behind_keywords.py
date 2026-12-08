@@ -64,11 +64,17 @@ def _short_keyword(text: str) -> str | None:
     return candidates[0] if candidates else None
 
 
-def keyword_windows(visual_plan: dict, subtitle_plan: dict) -> dict[str, list[Keyword]]:
+def keyword_windows(visual_plan: dict, subtitle_plan: dict, *,
+                    storyboard_plan: dict | None = None) -> dict[str, list[Keyword]]:
     segments = {segment["segment_id"]: segment for segment in visual_plan["segments"]}
+    rows = ([row for row in storyboard_plan["rows"] if row.get("segment_id") is not None]
+            if storyboard_plan is not None else [])
+    covered = {row["segment_id"] for row in rows}
     spoken = {cue["cue_id"]: cue for cue in subtitle_plan["renderer_input"]["cues"]}
     anchors: dict[str, list[tuple[int, Keyword]]] = {}
     for cue in subtitle_plan["render_plan"]["cues"]:
+        if cue["segment_id"] in covered:
+            continue
         if not cue["emphasis_words"]:
             continue
         segment = segments[cue["segment_id"]]
@@ -101,6 +107,18 @@ def keyword_windows(visual_plan: dict, subtitle_plan: dict) -> dict[str, list[Ke
             end = min(limit, max(start + _HOLD_FRAMES, word.end + 3))
             if start < end:
                 windows.setdefault(segment_id, []).append(Keyword(word.text, start, end))
+    for row in rows:
+        segment = segments[row["segment_id"]]
+        if row["rear_keywords"] and segment["shot_recipe"]["composition"]["presenter_mode"] != "full_frame":
+            raise BehindKeywordsError("approved rear words require a full-frame presenter")
+        offset = round(float(segment["start"]) * FPS)
+        for word in row["rear_keywords"]:
+            windows.setdefault(row["segment_id"], []).append(Keyword(
+                word.get("display", word["text"]), word["start_frame"] - offset,
+                word["end_frame"] - offset,
+            ))
+    for entries in windows.values():
+        entries.sort(key=lambda word: word.start)
     return windows
 
 
@@ -405,9 +423,10 @@ def _render_lettering(path: Path, keys: list[Keyword], mattes: dict[int, Image.I
 
 
 def render_segments(arroll: Path, visual_plan: dict, subtitle_plan: dict,
-                    asset_manifest: dict, job_dir: Path, workspace: Path, *, style: str = "plain") -> list[IllustratedSegment]:
+                    asset_manifest: dict, job_dir: Path, workspace: Path, *, style: str = "plain",
+                    storyboard_plan: dict | None = None) -> list[IllustratedSegment]:
     """Recompose affected A-roll spans with lettering beneath the approved front overlays."""
-    windows = keyword_windows(visual_plan, subtitle_plan)
+    windows = keyword_windows(visual_plan, subtitle_plan, storyboard_plan=storyboard_plan)
     if not windows:
         return []
     assets = {item["segment_id"]: item for item in asset_manifest["segments"]}

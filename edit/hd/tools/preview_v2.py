@@ -28,6 +28,8 @@ from . import (
     segment_render,
     startup,
     state,
+    storyboard_overlay_render,
+    storyboard_transitions,
     talkcraft_subtitles,
     visual_plan,
     visual_confirmation,
@@ -676,6 +678,7 @@ def build_source_manifest(
     asset_manifest_payload: object,
     *,
     arroll_source: Path | None = None,
+    overlay_tracks: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the delivery source record from approved recipes and artifacts."""
     try:
@@ -738,6 +741,8 @@ def build_source_manifest(
             "asset_manifest_sha256": asset_identity,
             "components": records,
         }
+        if overlay_tracks:
+            base["storyboard_overlays"] = overlay_tracks
         result = {
             **base,
             "source_manifest_sha256": contract_artifacts.sha256_json(base),
@@ -940,7 +945,7 @@ def validate_source_manifest(
 ) -> dict[str, Any]:
     """Validate the closed delivery source schema and current artifact bytes."""
     try:
-        if type(payload) is not dict or set(payload) != _SOURCE_MANIFEST_KEYS:
+        if type(payload) is not dict or set(payload) - {"storyboard_overlays"} != _SOURCE_MANIFEST_KEYS:
             raise _blocked()
         if (
             type(payload["schema_version"]) is not int
@@ -970,6 +975,18 @@ def validate_source_manifest(
             or type(payload["components"]) is not list
         ):
             raise _blocked()
+        if "storyboard_overlays" in payload:
+            tracks = payload["storyboard_overlays"]
+            if not isinstance(tracks, list) or not tracks:
+                raise _blocked()
+            for track in tracks:
+                for field in ("media", "native_receipt"):
+                    ref = track[field]
+                    if not isinstance(ref, dict) or set(ref) != {"path", "sha256", "bytes"}:
+                        raise _blocked()
+                    if not _valid_sha256(ref["sha256"]):
+                        raise _blocked()
+                    _job_file(job_dir, ref["path"], sha256=ref["sha256"], byte_count=ref["bytes"])
         seen: set[tuple[str, str]] = set()
         for record in payload["components"]:
             if type(record) is not dict or set(record) != _SOURCE_COMPONENT_KEYS:
@@ -1088,13 +1105,21 @@ def validate_source_manifest_against_approved_sources(
     asset_manifest_payload: object,
     *,
     arroll_source: Path,
+    storyboard: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate source records against the current approved component set."""
+    if storyboard is None and any(
+        entry["path"].startswith("07-visual-confirmation/")
+        for entry in job.stages["visual_direction"]["artifacts"]
+    ):
+        storyboard = visual_confirmation.load_approved_storyboard(job)
+    overlay_tracks = storyboard.get("overlay_tracks", []) if storyboard is not None else []
     expected = build_source_manifest(
         job,
         visual_plan_payload,
         asset_manifest_payload,
         arroll_source=arroll_source,
+        overlay_tracks=overlay_tracks,
     )
     checked = validate_source_manifest(
         Path(job.job_dir),
@@ -1104,7 +1129,8 @@ def validate_source_manifest_against_approved_sources(
         asset_manifest_sha256=expected["asset_manifest_sha256"],
     )
 
-    if checked["components"] != expected["components"]:
+    if (checked["components"] != expected["components"]
+            or checked.get("storyboard_overlays") != expected.get("storyboard_overlays")):
         raise _blocked()
     return checked
 
@@ -1360,7 +1386,7 @@ def _require_talkcraft_subtitle_receipt(job: state.JobState) -> None:
 
 def validate_published_composition(job: state.JobState, report: Mapping[str, Any]) -> None:
     """Verify the formal preview against the current subtitle and numbering inputs."""
-    _validate_published_preview_inventory(job, report)
+    storyboard = _validate_published_preview_inventory(job, report)
     if not startup.is_skill_job(job):
         return
     subtitle_plan = contract_artifacts.read_json_artifact(
@@ -1372,12 +1398,15 @@ def validate_published_composition(job: state.JobState, report: Mapping[str, Any
     if (report.get("subtitle_plan_sha256") != digest
             or digest != contract_artifacts.sha256_json(base)):
         raise PreviewV2Error("preview subtitles differ from the current TalkCraft plan")
+    if (storyboard is not None and subtitle_plan.get("storyboard_plan_sha256")
+            != contract_artifacts.sha256_json(storyboard)):
+        raise PreviewV2Error("preview subtitles differ from the approved storyboard")
 
 
 def _validate_published_preview_inventory(
     job: state.JobState,
     report: Mapping[str, Any],
-) -> None:
+) -> dict[str, Any] | None:
     report_base = {
         key: value for key, value in report.items() if key != "qa_report_sha256"
     }
@@ -1401,7 +1430,8 @@ def _validate_published_preview_inventory(
         expected.update({"11-preview/opening-manifest.json", "11-preview/subtitles.srt"})
     if report.get("background_music") is True:
         expected.update(f"11-preview/{name}" for name in preview_music.ATTACHMENTS)
-    rows = visual_confirmation.approved_numbered_rows(job)
+    storyboard = visual_confirmation.load_approved_storyboard(job)
+    rows = visual_confirmation.approved_storyboard_numbered_rows(job, storyboard=storyboard)
     has_badges = bool(rows)
     if report.get("number_badges", False) is not has_badges:
         raise PreviewV2Error("number badge presence differs from the approved complete list")
@@ -1443,6 +1473,16 @@ def _validate_published_preview_inventory(
     if receipt_path in expected:
         material_usage.load_current_receipt(job, "preview")
     opening = validate_preview_opening(job, report)
+    if storyboard is not None:
+        visual_plan_payload = contract_artifacts.read_json_artifact(
+            _approved(job, "visual_direction", "07-visual-direction/visual-plan.json"))
+        if (report.get("storyboard_plan_sha256") != contract_artifacts.sha256_json(storyboard)
+                or report.get("keyword_style", "plain") != storyboard["keyword_style"]
+                or report.get("storyboard_transitions") != storyboard_transitions.transition_schedule(
+                    storyboard, visual_plan_payload)
+                or (0 if opening is None else opening["body_offset_frames"])
+                != storyboard["opening"]["duration_frames"]):
+            raise PreviewV2Error("preview differs from the approved storyboard")
     if has_badges:
         offset = 0 if opening is None else opening["body_offset_frames"]
         layout = report.get("number_badge_layout")
@@ -1464,6 +1504,7 @@ def _validate_published_preview_inventory(
             raise PreviewV2Error("number badge schedule differs from the approved complete list")
     validate_preview_music(job, report)
     validate_preview_event_audio(job, report)
+    return storyboard
 
 
 def validate_preview_music(job, report):
@@ -1861,6 +1902,11 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
 
     if job.version != 2:
         raise PreviewV2Error("formal preview builder requires full-v2")
+    storyboard = visual_confirmation.load_approved_storyboard(job)
+    if storyboard is not None:
+        if keyword_style is not None and keyword_style != storyboard["keyword_style"]:
+            raise PreviewV2Error("keyword style differs from the approved storyboard")
+        keyword_style = storyboard["keyword_style"]
     if keyword_style is not None and keyword_style not in ("plain", "felt"):
         raise PreviewV2Error("keyword_style must be plain or felt")
     _recover_preview_publication(job)
@@ -1894,6 +1940,7 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             visual_plan_payload,
             asset_manifest_payload,
             arroll_source=arroll,
+            storyboard=storyboard,
         )
         validate_published_composition(job, report)
         if music is not None:
@@ -1935,6 +1982,7 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
         visual_plan_payload,
         manifest,
         arroll_source=arroll,
+        overlay_tracks=storyboard.get("overlay_tracks") if storyboard is not None else None,
     )
     subtitle_plan = contract_artifacts.read_json_artifact(subtitle_plan_path)
     if startup.is_skill_job(job):
@@ -1949,6 +1997,8 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
         manifest.get("canvas") != {"width": 1080, "height": 1920, "fps": 24}
         or subtitle_plan.get("visual_plan_sha256") != manifest.get("visual_plan_sha256")
         or subtitle_plan.get("render_plan", {}).get("canvas", {}).get("frames") != frames
+        or (storyboard is not None and subtitle_plan.get("storyboard_plan_sha256")
+            != contract_artifacts.sha256_json(storyboard))
     ):
         raise PreviewV2Error("preview source identities do not match")
     broll_segment_ids = {
@@ -1966,6 +2016,10 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
         except preview_opening.OpeningError as exc:
             raise PreviewV2Error(str(exc)) from exc
     output_frames = frames if opening_plan is None else opening_plan["total_frames"]
+    if (storyboard is not None
+            and (0 if opening_plan is None else opening_plan["body_offset_frames"])
+            != storyboard["opening"]["duration_frames"]):
+        raise PreviewV2Error("opening duration differs from the approved storyboard")
     output_duration = duration if opening_plan is None else output_frames / 24
     event_audio_plan = _approved_event_audio_plan(job, frames=frames)
     music_plan = None
@@ -1976,7 +2030,7 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
     stage.mkdir()
     try:
         output = stage / "review.mp4"
-        numbered_rows = visual_confirmation.approved_numbered_rows(job)
+        numbered_rows = visual_confirmation.approved_storyboard_numbered_rows(job, storyboard=storyboard)
         number_overlay = None
         if numbered_rows:
             atlas = _write_number_atlas(stage / "number-badges.png",
@@ -2031,13 +2085,29 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             try:
                 illustrated = behind_keywords.render_segments(arroll, visual_plan_payload, subtitle_plan,
                                                               manifest, job.job_dir, Path(keyword_work),
-                                                              style=keyword_style or "plain")
+                                                              style=keyword_style or "plain",
+                                                              storyboard_plan=storyboard)
                 behind_keywords.insert_segments(command, illustrated)
+                if storyboard is not None:
+                    transitions = storyboard_transitions.render_transitions(
+                        visual, storyboard, visual_plan_payload, Path(keyword_work))
+                    storyboard_transitions.insert_transitions(command, transitions)
+                    independent_overlays = [
+                        storyboard_overlay_render.Overlay(
+                            job.job_dir / track["media"]["path"], track["start_frame"], track["end_frame"],
+                            track["id"], track["media"]["sha256"])
+                        for track in source_manifest.get("storyboard_overlays", [])
+                    ]
+                    storyboard_overlay_render.insert_overlays(command, independent_overlays)
                 if bubble_inputs:
                     _insert_broll_bubbles(command, bubble_inputs,
                                           opening_plan["body_offset_frames"] if opening_plan else 0)
                 subprocess.run(command, check=True, capture_output=True, timeout=max(600, int(duration * 20)))
             except behind_keywords.BehindKeywordsError as exc:
+                raise PreviewV2Error(str(exc)) from exc
+            except storyboard_transitions.StoryboardTransitionError as exc:
+                raise PreviewV2Error(str(exc)) from exc
+            except storyboard_overlay_render.StoryboardOverlayError as exc:
                 raise PreviewV2Error(str(exc)) from exc
             except (OSError, subprocess.SubprocessError) as exc:
                 raise PreviewV2Error("preview composition failed") from exc
@@ -2058,6 +2128,9 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             "source_manifest_sha256": source_manifest["source_manifest_sha256"],
             "subtitle_plan_sha256": subtitle_plan["subtitle_plan_sha256"],
             "broll_subtitle_cue_count": broll_subtitle_cue_count,
+            **({"storyboard_plan_sha256": contract_artifacts.sha256_json(storyboard),
+                "storyboard_transitions": storyboard_transitions.transition_schedule(
+                    storyboard, visual_plan_payload)} if storyboard is not None else {}),
             **({"broll_bubbles": broll_bubbles} if bubble_inputs else {}),
             **({"keyword_style": keyword_style} if keyword_style == "felt" else {}),
             "number_badges": bool(number_overlay),

@@ -26,11 +26,9 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 若 Scribe 的孤立零时长词语阻断导入，先从本地源音频确定每个词的起止秒数。运行 `run_stage --stage speech_cleanup`，沿用 `--video-use-result` 和 `--invocation-json`，用 `--input-json` 提供 `stages.speech_cleanup.word_timing_review`。单词传对象，多词传对象列表。每个对象包含 `source_sha256`、`result_sha256`、Scribe `words` 中从零起算的 `event_index`、原始 `text`，以及本地复核的 `start` 和 `end`。导入后用原有 `--cleanup-plan` 决定每个词的保留或裁剪。原始响应继续用于溯源。
 
-### 接续已确认的本地清单
+### 全片分镜确认
 
-正式入口返回 `visual_list_markdown` 时，先在当前聊天正文发齐所有编号和费用，再用用户实际回复登记确认。`visual_list` 保留原文件引用供追溯。已停顿的旧任务可按原文件把同一张表贴到聊天。若当前 Job 已展示并明确确认过一份零新增生成的完整本地清单，可用 `input-json.stages.visual_direction.confirmed_local_list` 接续。该记录含本 Job 的 `job_id`、当前 `revision`、`user_confirmation`、`rows` 和 `displayed_list` 的 Job 内文件引用。`displayed_list` 指向保存相同 `rows` 和 `table` 文件引用的 JSON。
-
-每行写入一个实际组件的 `number`、`segment_id`、`component_id`、`candidate_id`、正文的 `start_frame`、`end_frame` 和该行的 `semantic_sha256`。展示前以 `edit.hd.tools.visual_confirmation.confirmed_local_table(director, treatment, rows)` 生成并保存原表。恢复时逐字核对原表，冻结展示文件和实际回复，继续原生派发。中断在冻结与登记之间时重传同一输入即可。如果缺少这份原表，或内容已经改动，使用正式整表和对应的用户决定。
+从已完成的口播整理和剪辑时间轴编排[八列全片分镜](storyboard-contract.md)。使用 `--storyboard <Job内文件.json>`，或在同一次连续运行的 `input-json.stages.visual_direction.storyboard` 传分镜文件引用或对象。返回 `storyboard_markdown` 后，直接在聊天正文发全部镜头及表尾用量。确认回复绑定当前 Job、revision 和实际阶段附件。正式制作继续消费同一版记录。
 
 ## 查询、返修与终验
 
@@ -38,11 +36,11 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 ```bash
 python3.12 <skill-root>/run.py job status --job <job-dir>
-python3.12 <skill-root>/run.py job revise --job <job-dir> --stage visual_assets --reason <本次反馈> --artifact-scope <segment-id>
+python3.12 <skill-root>/run.py job revise --job <job-dir> --stage visual_assets --reason <本次反馈> --shot <分镜号>
 python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.json --review-json <本版真实用户反馈.json>
 ```
 
-`--artifact-scope` 可重复，实际编号先解析到当前清单的 segment，不重编号。制作继续使用 `run_stage`；不提供通用人工 `approve`、手工 `ready/complete` 或第二套初始化入口。终验 JSON 标识本 Job、`stage=delivery`、用户看到的当前成片与交付 manifest，以及实际用户原话。默认入口和显式 `--stage delivery` 使用同一处理逻辑；旧版反馈拒绝，不静默丢弃。
+`--shot` 可重复。分镜号解析到其原生场景，共享素材的多个镜头归入同一返修范围。制作继续使用 `run_stage`；不提供通用人工 `approve`、手工 `ready/complete` 或第二套初始化入口。终验 JSON 标识本 Job、`stage=delivery`、用户看到的当前成片与交付 manifest，以及实际用户原话。默认入口和显式 `--stage delivery` 使用同一处理逻辑；旧版反馈拒绝，不静默丢弃。
 
 交付身份来自当前阶段登记的 `12-delivery/delivery-manifest.json` 文件 SHA。待确认视频用 `delivered/<身份>/final.mp4`，回执位于 `manifests/delivery/<身份>/delivered.json` 与 `accepted.json`。看片和定稿都使用当次返回的 `delivery_file`。每个交付身份由对应的实际用户反馈确认。查询只读当前阶段身份。
 
@@ -50,7 +48,7 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 从同一 Job 连续执行 `subtitles → preview → delivery`。字幕阶段使用本包的 TalkCraft 适配组件渲染深底白字卡片，根据剪后真实词钟点亮金色关键词；只高亮原声确实说出且符合间隔的已确认关键词。B-roll 字幕避开小窗，原生必带字幕的例外仍按 [原生调用合同](native-motion-call-contract.md) 处理。
 
-预览阶段从已确认整表读取编号，使用正式编号牌，并将字幕、编号和原声一起移到片头之后。发布使用正式预览文件。原生单段输出及手动试拼保存在 Job 内；正式合成缺少绑定或文件时，定位并修复受影响阶段，从 `run_stage` 续跑，复用已有合格产物。
+预览阶段从已确认的分镜读取镜号和切镜方式，使用正式编号牌，并将字幕、编号和原声一起移到片头之后。发布使用正式预览文件。原生单段输出及手动试拼保存在 Job 内；正式合成缺少绑定或文件时，定位并修复受影响阶段，从 `run_stage` 续跑，复用已有合格产物。
 
 ## 统一交付目录
 
