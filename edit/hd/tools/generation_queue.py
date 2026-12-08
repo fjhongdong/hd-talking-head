@@ -135,6 +135,12 @@ def _inputs(j, request):
     declared = {str((j / ref["path"]).absolute()) for ref in request["input_files"]}
     if any(str(p) not in declared for p in request["arguments"].get("referenced_image_paths", []) or []):
         raise GenerationQueueError("reference images need frozen local input identities")
+    if request["purpose"] == "video" and str(j / "04-cover/cover-delivery-raster.png") in declared:
+        from .cover import CoverError, require_opening_cover_approval
+        try:
+            require_opening_cover_approval(state.load_job(j))
+        except CoverError as exc:
+            raise GenerationQueueError(str(exc)) from exc
 
 
 def _request(j, req, config):

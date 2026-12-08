@@ -24,7 +24,7 @@ from typing import Callable, Iterable
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from edit.hd.tools import openlux_images
-from edit.hd.tools import material_usage, state
+from edit.hd.tools import contract_artifacts, material_usage, state
 
 __all__ = [
     "CoverError",
@@ -38,6 +38,52 @@ __all__ = [
 
 class CoverError(RuntimeError):
     """A sanitized cover-stage failure."""
+
+
+OPENING_COVER = "04-cover/cover-delivery-raster.png"
+_OPENING_APPROVAL = "manifests/cover-opening-approval.json"
+
+
+def opening_cover_record(job: state.JobState) -> dict:
+    """Read the exact 9:16 raster registered by the completed cover stage."""
+    stage = job.stages["cover"]
+    if stage["status"] != "completed":
+        raise CoverError("先准备并展示最终 9:16 封面。")
+    record = state._artifact_record(job, job.job_dir / OPENING_COVER)
+    if stage["artifacts"].count(record) != 1:
+        raise CoverError("当前 9:16 封面与封面阶段登记的图片不一致。")
+    return record
+
+
+def opening_cover_approval(job: state.JobState) -> dict | None:
+    record = opening_cover_record(job)
+    path = job.job_dir / _OPENING_APPROVAL
+    if not path.exists() and not path.is_symlink():
+        return None
+    approval = contract_artifacts.read_json_artifact(path)
+    if (set(approval) != {"job_id", "cover", "user_confirmation"}
+            or approval["job_id"] != job.job_id
+            or not isinstance(approval["user_confirmation"], str)
+            or not approval["user_confirmation"].strip()):
+        raise CoverError("9:16 封面确认记录无效。")
+    return approval if approval["cover"] == record else None
+
+
+def confirm_opening_cover(job: state.JobState, image: dict, user_confirmation: str) -> None:
+    if image != opening_cover_record(job) or not user_confirmation.strip():
+        raise CoverError("请确认本 Job 当前展示的最终 9:16 封面。")
+    contract_artifacts.write_json_artifact(job.job_dir / _OPENING_APPROVAL, {
+        "job_id": job.job_id,
+        "cover": image,
+        "user_confirmation": user_confirmation,
+    })
+
+
+def require_opening_cover_approval(job: state.JobState) -> dict:
+    approval = opening_cover_approval(job)
+    if approval is None:
+        raise CoverError("片头制作须等待用户确认当前最终 9:16 封面。")
+    return approval
 
 
 _BRIEF_KEYS = {

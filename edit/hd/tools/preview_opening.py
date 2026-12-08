@@ -7,7 +7,7 @@ from typing import Any, Mapping
 
 from PIL import Image
 
-from . import contract_artifacts, speech_edit_v2, subtitles, talkcraft_subtitles
+from . import contract_artifacts, speech_edit_v2, startup, subtitles, talkcraft_subtitles
 
 
 class OpeningError(RuntimeError):
@@ -36,7 +36,7 @@ def plan_opening(job: Any, options: object, *, body_frames: int) -> dict[str, An
     fields = {"hold_frames", "transition_frames", "user_confirmation"}
     if (type(options) is not dict
             or not fields <= options.keys()
-            or set(options) - (fields | {"video", "spoken_intro"})
+            or set(options) - (fields | {"video", "spoken_intro", "cover_sha256"})
             or type(body_frames) is not int or body_frames <= 0):
         raise OpeningError("opening options or body clock are invalid")
     hold, transition = options["hold_frames"], options["transition_frames"]
@@ -55,6 +55,14 @@ def plan_opening(job: Any, options: object, *, body_frames: int) -> dict[str, An
             raise OpeningError("restoring a spoken intro requires a separate dynamic cover")
         spoken_intro = _plan_spoken_intro(job, options["spoken_intro"])
     cover = _approved_record(job, "cover", "04-cover/cover-delivery-raster.png")
+    if startup.is_skill_job(job) or "cover_sha256" in options:
+        from .cover import CoverError, require_opening_cover_approval
+        try:
+            approved = require_opening_cover_approval(job)
+        except CoverError as exc:
+            raise OpeningError(str(exc)) from exc
+        if approved["cover"] != cover or options.get("cover_sha256") != cover["sha256"]:
+            raise OpeningError("片头素材必须来自当前确认的 9:16 封面。")
     report = _approved_record(job, "cover", "04-cover/cover-report.json")
     source_srt = _approved_record(job, "subtitles", "10-subtitles/subtitles.srt")
     try:

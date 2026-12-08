@@ -17,11 +17,11 @@ description: 将用户提供的口播视频和文稿整理、剪辑、制作视�
 
 1. 按[文稿与时间](references/stage-contracts.md#文稿与时间)校对实际口播，剪除口误和异常停顿，保留开场白、自然呼吸和原声音画时钟。在内容分析阶段从实际原话选好分布在全片的[身后大字候选词](references/subtitle-style-contract.md#人物身后大字)。
 2. 按[八列全片分镜](references/storyboard-contract.md)编排。一句实际口播一行，片头和独立无口播段也列入。先定真人、资料、AI 动效及画面与动作，再选渠道和模板。连续 B-roll 与贴片在起始镜写覆盖范围，后续镜写本句承接或变化。主画面切换时要保留的贴片使用独立层，给出入场和退场时间。每镜明确关键词、屏显、节奏及接下一镜的方式。按[动效创作要求](references/visual-quality-contract.md#动效创作要求)设计主体、词锚、接触、结果与停留。
-3. 用 `run.py run_stage --storyboard` 编译制作输入，把返回的 `storyboard_markdown` 八列全表和表尾用量直接发在当前聊天，一次确认。AI 动效、本地合成和资料复用写在对应镜头。表内同一次生成的跨镜引用只计一次。新增付费调用按[当前授权](references/visual-assets-preflight.md#清单与授权)执行。
+3. 封面实图完成前即可用 `run.py run_stage --storyboard` 编译制作输入，把返回的 `storyboard_markdown` 八列全表和表尾用量直接发在当前聊天确认。确认后立即制作正文；片头须等用户确认本期最终采用的 9:16 封面实图，详见[封面合同](references/cover-contract.md)。AI 动效、本地合成和资料复用写在对应镜头。表内同一次生成的跨镜引用只计一次。新增付费调用按[当前授权](references/visual-assets-preflight.md#清单与授权)执行。
 4. 首次制作按[动效创作要求](references/visual-quality-contract.md#动效创作要求)用镜头局部帧摆好起点、真实触发、过渡和可见结果。生图驱动的连续动作用[关键姿势与接触帧](references/visual-quality-contract.md#生图关键帧与动作衔接)补齐中间过程。对白气泡的文字在[最终画面平面单独横排居中](references/motion-text-readability.md#对白气泡)，随对应说话或反应出现。让观众看见点中对应按钮、手与物件接触、固定遮挡与后来揭示的先后。用关键道具或界面的近景定尺度，必要的[短提示](references/motion-text-readability.md#短提示与切镜)随对象出现并留足稳定读期。原生 Skill 使用[首次制作交接](references/native-motion-call-contract.md)的画幅、字号、本镜字幕和小窗安全区，贴片摆位沿用现有合成器。
 5. 由 `run.py run_stage` 完成正式字幕、带编号的合成，发本 Job 的待确认视频供用户观看。按分镜号[局部返修](references/visual-revision-reuse.md)。用户确认后在[统一交付目录](references/stage-runner.md#统一交付目录)发布一份 `成片.mp4` 和两张封面，收口同一任务的旧成片副本。
 
-生产阶段的技术检查、交付和用户人工终验统一按[阶段合同](references/stage-contracts.md#制作交付与状态)。用户明确要求单独确认封面时，按[封面合同](references/cover-contract.md)展示并等待本期采用意见。
+生产阶段的技术检查、交付和用户人工终验统一按[阶段合同](references/stage-contracts.md#制作交付与状态)。
 
 ## 制作约定
 

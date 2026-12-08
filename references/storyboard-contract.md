@@ -40,4 +40,4 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 - `production` 保存现有路线选择、候选、原生工程和 `generation_plan` 等执行绑定。逐句编排与组件语义列表由编译器直接派生。内部选型需要已有编译描述时，可在 `input-json.stages.visual_direction.storyboard_compile_only` 设 `true` 取临时 `compiled_director`、`compiled_treatment`。将选型和真实 binding 写回分镜的对应场景再提交。这样取材和选型不另开用户确认。
 - 可选 `tail` 描述真正存在的终止留帧。它用稳定 `shot_id`、`number`、`picture`、`screen`、`depth`，并延续最后一个场景。
 
-确认后，同一份分镜负责生成步骤、预览编号、关键词时钟和最终切镜。按[分镜号返修](visual-revision-reuse.md)时保留镜号和未变素材。
+全表可在封面实图完成前确认；确认后立即制作正文。片头须先按[封面合同](cover-contract.md)确认实际最终 9:16 封面。同一份分镜负责生成步骤、预览编号、关键词时钟和最终切镜。按[分镜号返修](visual-revision-reuse.md)时保留镜号和未变素材。

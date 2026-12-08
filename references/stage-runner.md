@@ -1,6 +1,6 @@
 # 阶段执行与续做
 
-按 [SKILL.md](../SKILL.md) 的唯一流程和[阶段合同](stage-contracts.md)执行。使用包内 `run.py` 与已有实际入口，传入本 Job 真实素材、词时钟、所选渠道及经用户确认的完整清单和费用。用户明确要求单独确认封面时，按[封面合同](cover-contract.md)处理。
+按 [SKILL.md](../SKILL.md) 的唯一流程和[阶段合同](stage-contracts.md)执行。使用包内 `run.py` 与已有实际入口，传入本 Job 真实素材、词时钟、所选渠道及经用户确认的完整清单和费用。片头按[封面合同](cover-contract.md)等待用户确认实际 9:16 封面。
 
 ## 默认连续执行
 
@@ -8,7 +8,7 @@
 python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.json --input-json <本次实际输入.json>
 ```
 
-默认不传 `--stage`。入口在同次运行内继续已具备输入的机器阶段，直到交付或返回真实所缺输入、授权及工具动作。`input-json.stages` 可按阶段分别提供输入；没有新输入时省略 `--input-json`。单阶段排错、限定返修范围，或当前分支等待时推进已满足依赖的独立机器分支，可显式使用 `--stage`；不要把它作为正常制作的逐阶段交接方式。显式阶段仍检查状态、真实依赖、启动身份和授权，不能仅因未排在第一位就拒绝。例如 inspect 完成后可先处理口播，封面确认等待期间可整理剪后 A-roll；preview 仍须封面和正文全部齐备。用户要求的独立封面确认仍需等待真实确认；连续执行不等于跳过授权，也不等于自动重试外部请求。
+默认不传 `--stage`。入口在同次运行内继续已具备输入的机器阶段，直到交付或返回真实所缺输入、授权及工具动作。`input-json.stages` 可按阶段分别提供输入；没有新输入时省略 `--input-json`。单阶段排错、限定返修范围，或当前分支等待时推进已满足依赖的独立机器分支，可显式使用 `--stage`；不要把它作为正常制作的逐阶段交接方式。显式阶段仍检查状态、真实依赖、启动身份和授权，不能仅因未排在第一位就拒绝。例如 inspect 完成后可先处理口播，全片分镜确认后即可制作正文；片头等待 9:16 封面实图确认，preview 仍须片头和正文全部齐备。连续执行不等于跳过授权，也不等于自动重试外部请求。
 
 一次响应可以同时包含生成、查询、模板输入准备及原生制作动作；宿主推进所有相互独立且已就绪的项，不因一项图片仍在生成而停住其他动效。每项只等待自己的真实依赖。已有输入损坏时先修本 Skill 或该输入，不能标成“尚未准备”以跳过；最终合成前核对全部实际产物及其授权对应关系。
 
@@ -28,7 +28,13 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 ### 全片分镜确认
 
-从已完成的口播整理和剪辑时间轴编排[八列全片分镜](storyboard-contract.md)。使用 `--storyboard <Job内文件.json>`，或在同一次连续运行的 `input-json.stages.visual_direction.storyboard` 传分镜文件引用或对象。返回 `storyboard_markdown` 后，直接在聊天正文发全部镜头及表尾用量。确认回复绑定当前 Job、revision 和实际阶段附件。正式制作继续消费同一版记录。
+从已完成的口播整理和剪辑时间轴编排[八列全片分镜](storyboard-contract.md)。使用 `--storyboard <Job内文件.json>`，或在同一次连续运行的 `input-json.stages.visual_direction.storyboard` 传分镜文件引用或对象。返回 `storyboard_markdown` 后，直接在聊天正文发全部镜头及表尾用量。分镜表可在封面实图完成前确认。确认回复绑定当前 Job、revision 和实际阶段附件；确认后立即制作正文。片头另按[封面合同](cover-contract.md)确认实际 9:16 封面。正式制作继续消费同一版分镜记录。
+
+### 封面实图确认与片头开工
+
+实际封面阶段完成后，读取返回的 `cover` 文件身份和 `confirm_opening_cover`；也可用 `run_stage --stage cover` 重新取得。向用户展示该 9:16 实图，收到采用原话后，通过 `run_stage --stage cover --review-json <确认文件.json>` 提交确认文件。文件包含当前 `job_id`、`job_dir`、封面阶段当前的 `artifacts` 数组、返回的精确 `cover` 对象（`path`、`sha256`、`bytes`）和用户原话 `user_confirmation`，以及 `stage: "cover"`。封面改版后对新版重复确认。
+
+片头开工前执行 `run_stage --check-opening --job-context <workspace>/job-context.json`，读取已确认的准确封面身份。付费片头请求的 `input_files` 加入这条实际封面记录；动态合成的 `opening.cover_sha256` 填对应的 `sha256`。正文可通过现有 `--stage` 分支提前推进。
 
 ## 查询、返修与终验
 

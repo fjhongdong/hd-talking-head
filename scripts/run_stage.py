@@ -98,6 +98,12 @@ def _summary(job, stage: str, **extra) -> dict:
     result = {'job_id': job.job_id, 'job_dir': str(job.job_dir),
               'stage': stage, 'status': job.stages[stage]['status'],
               'revision': job.revision, 'artifacts': job.stages[stage]['artifacts'], **extra}
+    if stage == 'cover' and result['status'] == 'completed':
+        from edit.hd.tools import cover
+        result['cover'] = cover.opening_cover_record(job)
+        result['opening_cover_confirmed'] = cover.opening_cover_approval(job) is not None
+        if not result['opening_cover_confirmed']:
+            result['actions'] = [_confirm_cover_action(result['cover'])]
     if stage == 'visual_direction' and result['status'] == 'ready':
         table = next((r['path'] for r in result['artifacts']
                       if r['path'].endswith('/storyboard.md')), None)
@@ -136,17 +142,21 @@ def _finish_stage(job_dir: Path, stage: str, **extra) -> dict:
 
 
 def _review(job, stage: str, review: dict) -> dict:
-    """Consume only real list authorization or delivered-film acceptance."""
-    from edit.hd.tools import delivery_approval, visual_confirmation, state
+    """Record real adoption of the current cover, storyboard or delivered film."""
+    from edit.hd.tools import cover, delivery_approval, visual_confirmation, state
     if (review.get('stage') != stage
-            or (stage != 'delivery' and review.get('revision') != job.revision)
+            or (stage == 'visual_direction' and (type(review.get('revision')) is not int
+                                                 or not 0 <= review['revision'] <= job.revision))
             or review.get('job_id') != job.job_id or review.get('job_dir') != str(job.job_dir)
             or review.get('artifacts') != job.stages[stage]['artifacts']
             or not isinstance(review.get('user_confirmation'), str)
             or not review['user_confirmation'].strip()):
         raise ValueError('User confirmation must identify this Job, revision and exact current artifacts')
+    if stage == 'cover':
+        cover.confirm_opening_cover(job, review.get('cover'), review['user_confirmation'])
+        return _summary(job, stage)
     if stage == 'visual_direction':
-        visual_confirmation.save_user_confirmation(job, review)
+        visual_confirmation.save_user_confirmation(job, {**review, 'revision': job.revision})
         return _summary(job, stage, user_confirmed=True)
     if stage == 'delivery':
         final = next(r for r in job.stages[stage]['artifacts'] if r['path'] == '12-delivery/final.mp4')
@@ -156,7 +166,12 @@ def _review(job, stage: str, review: dict) -> dict:
         from export_delivery import export_delivery
         export_delivery(job)
         return _summary(state.load_job(job.job_dir), stage)
-    raise ValueError('Machine stages complete automatically; only the visual list and delivered film consume user confirmation')
+    raise ValueError('Only the final 9:16 cover, storyboard and delivered film consume user confirmation')
+
+
+def _confirm_cover_action(record):
+    return {'action': 'confirm_opening_cover', 'stage': 'cover', 'cover': record,
+            'required': '展示这张实际的 9:16 封面，收到用户采用原话后提交 cover 确认。'}
 
 
 def run_speech_cleanup(job_dir: Path, project: Path, video_use_result: Path | None = None,
@@ -1065,7 +1080,7 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
     from edit.hd.tools import state
     job = state.load_job(job_dir)
     current = state.current_stage(job)
-    stage = stage or current
+    stage = stage or (review.get('stage') if review is not None else None) or current
     if stage is None and review is not None:
         if review.get('stage') != 'delivery':
             raise ValueError('Completed production only consumes delivered-film acceptance')
@@ -1075,7 +1090,7 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
     if stage not in job.stages:
         raise ValueError('Unknown stage: ' + stage)
     if job.stages[stage]['status'] == 'completed':
-        if review is not None and stage == 'delivery':
+        if review is not None and stage in {'cover', 'delivery'}:
             return _review(job, stage, review)
         if stage == 'delivery':
             return _finish_stage(job_dir, stage, reused=True)
@@ -1164,12 +1179,18 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
         from edit.hd.tools import subtitles
         subtitles.prepare_subtitles(job)
     elif stage == 'preview':
-        from edit.hd.tools import preview_v2
-        from edit.hd.tools import startup, visual_confirmation
+        from edit.hd.tools import cover, preview_v2, startup, visual_confirmation
 
         approved = visual_confirmation.validate_visual_authorization(job)
         storyboard = visual_confirmation.load_approved_storyboard(job, authorization=approved)
         opening = data.get('opening')
+        uses_cover = (storyboard['opening']['mode'] != 'none' if storyboard is not None
+                      else opening is not None or visual_confirmation.approved_body_opening(job) is None)
+        if uses_cover:
+            cover_approval = cover.opening_cover_approval(job)
+            if cover_approval is None:
+                return _summary(job, 'cover')
+            cover_sha = cover_approval['cover']['sha256']
         if storyboard is not None:
             planned_opening = storyboard['opening']
             mode = planned_opening['mode']
@@ -1180,10 +1201,11 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
                 if opening is not None:
                     raise ValueError('the static opening is set in the approved storyboard')
                 opening = {'hold_frames': planned_opening['duration_frames'], 'transition_frames': 0,
-                           'user_confirmation': approved['payload']['user_confirmation']}
+                           'user_confirmation': cover_approval['user_confirmation'], 'cover_sha256': cover_sha}
             elif opening is None:
                 return _summary(job, stage, actions=[{
                     'action': 'provide_stage_input', 'stage': stage, 'fields': ['opening'],
+                    'cover': cover_approval['cover'],
                     'required': 'Bind the approved cover opening movie as opening.video.',
                     'production': (
                         'Use the mode and channel in the opening row of the confirmed storyboard. '
@@ -1197,11 +1219,12 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
             config = _json(job.job_dir / 'manifests/provider-config.json')
             if 'video' in startup.selected_channels(config):
                 return _summary(job, stage, actions=[{'action': 'provide_stage_input',
-                    'stage': stage, 'fields': ['opening'], 'required': 'Bind cover opening as opening.video.'}])
+                    'stage': stage, 'fields': ['opening'], 'cover': cover_approval['cover'],
+                    'required': 'Bind cover opening as opening.video.'}])
             defaults = _json(SKILL / 'references/production-defaults.json')['opening']
             opening = {'hold_frames': defaults['static_hold_frames'],
                        'transition_frames': defaults['transition_frames'],
-                       'user_confirmation': approved['payload']['user_confirmation']}
+                       'user_confirmation': cover_approval['user_confirmation'], 'cover_sha256': cover_sha}
         preview_v2.prepare_preview_v2(job, opening=opening, music=data.get('music'),
                                       broll_bubbles=data.get('broll_bubbles'),
                                       keyword_style=data.get('keyword_style'))
@@ -1222,7 +1245,9 @@ def execute_stage(job_dir: Path, project: Path, stage: str | None = None, **opti
     current_options = dict(options)
     while True:
         current = state.current_stage(state.load_job(job_dir))
-        requested = stage or current
+        review = current_options.get('review')
+        storyboard_stage = 'visual_direction' if current_options.get('storyboard_input') is not None else None
+        requested = stage or (review.get('stage') if review is not None else None) or storyboard_stage or current
         data = per_stage.get(requested) if isinstance(per_stage, dict) else payload
         from edit.hd.tools.startup import current_operation
         operation = current_operation()
@@ -1266,12 +1291,25 @@ def check_stage(job_dir: Path, stage: str | None = None) -> dict:
             'status': job.stages[stage]['status'], 'revision': job.revision, 'runnable': True}
 
 
+@_operation
+def check_opening(job_dir: Path) -> dict:
+    """Expose the exact adopted cover before any local or external opening work."""
+    from edit.hd.tools import cover, state
+    job = state.load_job(job_dir)
+    approval = cover.require_opening_cover_approval(job)
+    return {'job_id': job.job_id, 'job_dir': str(job.job_dir), 'cover': approval['cover'],
+            'user_confirmation': approval['user_confirmation']}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--job-context', required=True, type=Path)
     parser.add_argument('--stage', help='Run one stage only; omit to continue until delivery or required input')
-    parser.add_argument('--check-only', action='store_true',
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument('--check-only', action='store_true',
                         help='Read-only runnable check; do not refresh preflight or execute tools')
+    checks.add_argument('--check-opening', action='store_true',
+                        help='Read the user-confirmed 9:16 cover before producing the opening')
     parser.add_argument('--project-root', type=Path)
     for option in ('input-json', 'review-json', 'video-use-result', 'invocation-json', 'cleanup-plan',
                    'storyboard', 'reviewed-visual-text', 'adapter-factory'):
@@ -1280,12 +1318,17 @@ def main() -> int:
     try:
         context = _json(args.job_context)
         project = setup_paths(args.project_root or context['project_root'])
-        if args.check_only:
+        if args.check_only or args.check_opening:
             if any(getattr(args, key) is not None for key in ('input_json', 'review_json',
-                    'video_use_result', 'invocation_json', 'cleanup_plan', 'director_brief',
-                    'treatment', 'reviewed_visual_text', 'adapter_factory')):
-                raise ValueError('--check-only does not consume stage inputs')
-            result = check_stage(Path(context['job_dir']), args.stage)
+                    'video_use_result', 'invocation_json', 'cleanup_plan', 'storyboard',
+                    'reviewed_visual_text', 'adapter_factory')):
+                raise ValueError('Read-only checks do not consume stage inputs')
+            if args.check_opening:
+                if args.stage is not None:
+                    raise ValueError('--check-opening reads the approved cover directly')
+                result = check_opening(Path(context['job_dir']))
+            else:
+                result = check_stage(Path(context['job_dir']), args.stage)
         else:
             result = execute_stage(Path(context['job_dir']), project, args.stage,
                 payload=_json(args.input_json) if args.input_json else None,

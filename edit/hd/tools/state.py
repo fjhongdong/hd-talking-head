@@ -1982,8 +1982,9 @@ def mark_visual_ready(job: JobState, artifacts: Iterable[Path]) -> None:
     """Replace the visual candidate after proposal approval, preserving lineage."""
     stage = _stage(job, "visual_direction")
     if stage["status"] == "ready":
-        if current_stage(job) != "visual_direction":
-            raise WorkflowError("visual direction is not the current stage")
+        if any(job.stages[dependency]["status"] != "completed"
+               for dependency in dependencies_for(job, "visual_direction")):
+            raise WorkflowError("visual direction prerequisites are not completed")
     else:
         require_runnable(job, "visual_direction")
     previous_stages = copy.deepcopy(job.stages)
