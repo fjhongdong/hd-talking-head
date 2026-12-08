@@ -49,6 +49,8 @@ def _short_keyword(text: str) -> str | None:
     text = text.strip(" ，、。；：！？,.!?:;\t")
     if 2 <= len(text) <= 3 and text.isalnum():
         return text
+    if re.fullmatch(r"[\u3400-\u9fff]\s*[A-Za-z]{2}|[A-Za-z]{2}\s*[\u3400-\u9fff]", text):
+        return text
     from .subtitles_v2 import _chinese_word_phrases
 
     quantities = [match.group() for match in _QUANTITY.finditer(text)]
@@ -190,18 +192,23 @@ def _inward_perspective(glyph: Image.Image, left: bool) -> Image.Image:
 
 def _fit_perspective_pair(
     originals: list[Image.Image], crown: int, free: np.ndarray,
-    person: np.ndarray, boards: np.ndarray, factor: int,
+    person: np.ndarray, boards: np.ndarray, factor: int, *, felt: bool = False,
 ) -> tuple[Image.Image, int, int] | None:
     """Fit each character against its own side of the moving silhouette."""
     max_width = max(glyph.width for glyph in originals)
     max_height = max(glyph.height for glyph in originals)
     placements = []
+    sizes = ((.24, .302), (.225, .302), (.21, .302), (.196, .29), (.181, .277)) if felt else (
+        (.30, .27), (.25, .29), (.20, .315), (.165, .323)
+    )
     for index, original in enumerate(originals):
         left = index == 0
         best = None
-        for width_ratio, height_ratio in ((.30, .27), (.25, .29), (.20, .315), (.165, .323)):
-            glyph_width = round(WIDTH * width_ratio * original.width / max_width / factor) * factor
-            glyph_height = round(HEIGHT * height_ratio * original.height / max_height / factor) * factor
+        for width_ratio, height_ratio in sizes:
+            width_scale = 1 if felt else original.width / max_width
+            height_scale = 1 if felt else original.height / max_height
+            glyph_width = round(WIDTH * width_ratio * width_scale / factor) * factor
+            glyph_height = round(HEIGHT * height_ratio * height_scale / factor) * factor
             glyph = _inward_perspective(
                 original.resize((glyph_width, glyph_height), Image.Resampling.LANCZOS), left=left
             )
@@ -224,6 +231,9 @@ def _fit_perspective_pair(
                     score = (visible + .85 * inner_visible + .16 * width_ratio / .30
                              + .13 * min(1, overlap / .18) - 6 * collision
                              - .06 * abs(center_y - (crown + 335)) / 100 - .004 * (margin - 5))
+                    if felt:
+                        # Favor the tall face and its inner strokes when fitting around hair.
+                        score += 1.2 * inner_visible + 3.0 * height_ratio - .13 * min(1, overlap / .18)
                     if best is None or score > best[0]:
                         best = (score, glyph, x * factor, y * factor)
         if best is None:
@@ -240,7 +250,8 @@ def _fit_perspective_pair(
     return ink, x, y
 
 
-def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels) -> tuple[Image.Image, int, int] | None:
+def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
+                  style: str = "plain") -> tuple[Image.Image, int, int] | None:
     """Fit the wide headline across the presenter at face and shoulder height."""
     factor = 4
     width, height = WIDTH // factor, HEIGHT // factor
@@ -265,15 +276,30 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels) -> tuple
                             (panel.y + panel.height + 25) // factor), fill=255)
     boards = np.asarray(front, dtype=np.float32) / 255
     free = (1 - person) * (1 - boards)
-    originals = [_phrase_ink(character) for character in key.text]
-    two_chinese = len(key.text) == 2 and all("\u3400" <= char <= "\u9fff" for char in key.text)
-    if two_chinese:
-        placement = _fit_perspective_pair(originals, crown, free, person, boards, factor)
+    felt = style == "felt"
+    tokens = list("".join(key.text.split()))
+    if felt and len(tokens) == 3:
+        groups = re.findall(r"[A-Za-z]+|[^A-Za-z\s]", key.text)
+        if len(groups) == 2:
+            tokens = groups
+    originals = [_phrase_ink(token) for token in tokens]
+    two_chinese = len(tokens) == 2 and all("\u3400" <= char <= "\u9fff" for char in tokens)
+    if two_chinese or (felt and len(tokens) == 2):
+        placement = _fit_perspective_pair(originals, crown, free, person, boards, factor, felt=felt)
     else:
-        placement = _fit_group(originals, crown, free, person, boards, factor)
+        placement = _fit_group(originals, crown, free, person, boards, factor, felt=felt)
     if placement is None:
         return None
     shaped, x, y = placement
+    if felt:
+        from . import keyword_felt
+
+        # Reserve transparent padding for loose wool fibers before applying the person matte.
+        padding = 8
+        padded = Image.new("L", (shaped.width + 2 * padding, shaped.height + 2 * padding))
+        padded.paste(shaped, (padding, padding))
+        seed = sum((index + 1) * ord(char) for index, char in enumerate(key.text))
+        return keyword_felt.render(padded, seed), x - padding, y - padding
     title = Image.new("RGBA", shaped.size, (255, 255, 255, 255))
     title.putalpha(shaped)
     return title, x, y
@@ -281,56 +307,60 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels) -> tuple
 
 def _fit_group(
     originals: list[Image.Image], crown: int, free: np.ndarray,
-    person: np.ndarray, boards: np.ndarray, factor: int,
+    person: np.ndarray, boards: np.ndarray, factor: int, *, felt: bool = False,
 ) -> tuple[Image.Image, int, int] | None:
     width = free.shape[1]
-    letter_height = round(HEIGHT * .255)
+    letter_height = round(HEIGHT * (.30 if felt else .255))
     scale_y = letter_height / max(glyph.height for glyph in originals)
-    condensed = .60 if len(originals) == 2 else .50
+    condensations = (.50, .38, .30, .23) if felt else (.60 if len(originals) == 2 else .50,)
     best = None
-    for title_width in (WIDTH - 40, WIDTH - 84):
-        scale_x = min(scale_y * condensed, (title_width - 150) / sum(glyph.width for glyph in originals))
-        glyphs = [glyph.resize((round(glyph.width * scale_x), round(glyph.height * scale_y)),
-                               Image.Resampling.LANCZOS) for glyph in originals]
-        for split in range(1, len(glyphs)):
-            shaped, columns = _spaced_ink(glyphs, split, title_width)
-            ink_width, ink_height = (math.ceil(dimension / factor) for dimension in shaped.size)
-            ink = np.asarray(shaped.resize((ink_width, ink_height), Image.Resampling.BILINEAR), dtype=np.float32)
-            ink_total = ink.sum()
-            ranges = [slice(round(left * ink_width / shaped.width), round(right * ink_width / shaped.width))
-                      for left, right in columns]
-            letter_totals = [max(1, ink[:, column].sum()) for column in ranges]
-            last_y = min(1320 - shaped.height, crown + 465) // factor
-            first_y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, crown + 65) / factor)
-            positions = range(first_y, last_y + 1, 5)
-            for y in positions:
-                center_y = y * factor + shaped.height / 2
-                for x in range(16 // factor, width - ink_width - 16 // factor + 1, 3):
-                    area = np.s_[y:y + ink_height, x:x + ink_width]
-                    shown = ink * free[area]
-                    visible = shown.sum() / ink_total
-                    overlap = (ink * person[area]).sum() / ink_total
-                    collision = (ink * boards[area]).sum() / ink_total
-                    letter_readability = min(shown[:, column].sum() / total
-                                             for column, total in zip(ranges, letter_totals))
-                    center_x = x * factor + shaped.width / 2
-                    pose_shift = abs(center_y - (crown + 385)) / 540 + abs(center_x - WIDTH / 2) / WIDTH
-                    depth = min(1, overlap / .24)
-                    score = (1.8 * visible + 2.0 * letter_readability + 0.55 * depth
-                             + 2.4 * shaped.width / WIDTH - 8 * collision - pose_shift)
-                    if best is None or score > best[0]:
-                        best = (score, shaped, x * factor, y * factor)
+    for condensed in condensations:
+        for title_width in (WIDTH - 40, WIDTH - 84):
+            scale_x = min(scale_y * condensed, (title_width - 150) / sum(glyph.width for glyph in originals))
+            glyphs = [glyph.resize((round(glyph.width * scale_x), round(glyph.height * scale_y)),
+                                   Image.Resampling.LANCZOS) for glyph in originals]
+            for split in range(1, len(glyphs)):
+                shaped, columns = _spaced_ink(glyphs, split, title_width)
+                ink_width, ink_height = (math.ceil(dimension / factor) for dimension in shaped.size)
+                ink = np.asarray(shaped.resize((ink_width, ink_height), Image.Resampling.BILINEAR), dtype=np.float32)
+                ink_total = ink.sum()
+                ranges = [slice(round(left * ink_width / shaped.width), round(right * ink_width / shaped.width))
+                          for left, right in columns]
+                letter_totals = [max(1, ink[:, column].sum()) for column in ranges]
+                last_y = min(1320 - shaped.height, crown + 465) // factor
+                top_margin = crown - 32 if felt else crown + 65
+                first_y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, top_margin) / factor)
+                positions = range(first_y, last_y + 1, 5)
+                for y in positions:
+                    center_y = y * factor + shaped.height / 2
+                    for x in range(16 // factor, width - ink_width - 16 // factor + 1, 3):
+                        area = np.s_[y:y + ink_height, x:x + ink_width]
+                        shown = ink * free[area]
+                        visible = shown.sum() / ink_total
+                        overlap = (ink * person[area]).sum() / ink_total
+                        collision = (ink * boards[area]).sum() / ink_total
+                        letter_readability = min(shown[:, column].sum() / total
+                                                 for column, total in zip(ranges, letter_totals))
+                        center_x = x * factor + shaped.width / 2
+                        pose_shift = abs(center_y - (crown + 385)) / 540 + abs(center_x - WIDTH / 2) / WIDTH
+                        depth = min(1, overlap / .24)
+                        score = (1.8 * visible + 2.0 * letter_readability + 0.55 * depth
+                                 + 2.4 * shaped.width / WIDTH - 8 * collision - pose_shift)
+                        if felt:
+                            score += 2.0 * letter_readability - .55 * depth + .35 * condensed
+                        if best is None or score > best[0]:
+                            best = (score, shaped, x * factor, y * factor)
     return best[1:] if best is not None else None
 
 
-def _lettering_frames(keys: list[Keyword], mattes: dict[int, Image.Image], frames: int, panels):
+def _lettering_frames(keys: list[Keyword], mattes: dict[int, Image.Image], frames: int, panels, *, style: str = "plain"):
     blank = Image.new("RGBA", (WIDTH, HEIGHT)).tobytes()
     person_opacity = [round(255 * min(1, max(0, (value - 68) / 108))) for value in range(256)]
     cursor = 0
     for key in keys:
         for _ in range(cursor, key.start):
             yield blank
-        placement = _behind_title(key, mattes, panels)
+        placement = _behind_title(key, mattes, panels, style=style)
         cursor = key.end
         if placement is None:
             for _ in range(key.start, key.end):
@@ -353,14 +383,15 @@ def _lettering_frames(keys: list[Keyword], mattes: dict[int, Image.Image], frame
         yield blank
 
 
-def _render_lettering(path: Path, keys: list[Keyword], mattes: dict[int, Image.Image], frames: int, panels) -> None:
+def _render_lettering(path: Path, keys: list[Keyword], mattes: dict[int, Image.Image], frames: int, panels, *,
+                      style: str = "plain") -> None:
     command = ["ffmpeg", "-hide_banner", "-nostdin", "-v", "error", "-f", "rawvideo",
                "-pixel_format", "rgba", "-video_size", f"{WIDTH}x{HEIGHT}", "-framerate", str(FPS),
                "-i", "pipe:0", "-an", "-c:v", "qtrle", "-pix_fmt", "argb", str(path)]
     try:
         with subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE) as encoder:
             try:
-                for frame in _lettering_frames(keys, mattes, frames, panels):
+                for frame in _lettering_frames(keys, mattes, frames, panels, style=style):
                     encoder.stdin.write(frame)
                 encoder.stdin.close()
                 message = encoder.stderr.read()
@@ -374,7 +405,7 @@ def _render_lettering(path: Path, keys: list[Keyword], mattes: dict[int, Image.I
 
 
 def render_segments(arroll: Path, visual_plan: dict, subtitle_plan: dict,
-                    asset_manifest: dict, job_dir: Path, workspace: Path) -> list[IllustratedSegment]:
+                    asset_manifest: dict, job_dir: Path, workspace: Path, *, style: str = "plain") -> list[IllustratedSegment]:
     """Recompose affected A-roll spans with lettering beneath the approved front overlays."""
     windows = keyword_windows(visual_plan, subtitle_plan)
     if not windows:
@@ -398,7 +429,7 @@ def render_segments(arroll: Path, visual_plan: dict, subtitle_plan: dict,
             letters = temp / "lettering.mov"
             keys = windows[segment_id]
             placements, panels = segment_render._automatic_overlay_layouts(recipe, components, paths)
-            _render_lettering(letters, keys, _person_mattes(arroll, start, keys, temp), frames, panels)
+            _render_lettering(letters, keys, _person_mattes(arroll, start, keys, temp), frames, panels, style=style)
             graph = segment_render.build_filter_graph(recipe, components, frames=frames,
                 overlay_layouts=placements, overlay_panels=panels, behind_person_text=True)
             _run(segment_render._ffmpeg_command(arroll, paths, components, graph, output, start, frames,

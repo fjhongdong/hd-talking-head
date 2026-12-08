@@ -1856,11 +1856,13 @@ def _publish_preview(
 
 
 def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, music: object = None,
-                               broll_bubbles: object = None):
+                               broll_bubbles: object = None, keyword_style: str | None = None):
     from .preview import PreviewResult
 
     if job.version != 2:
         raise PreviewV2Error("formal preview builder requires full-v2")
+    if keyword_style is not None and keyword_style not in ("plain", "felt"):
+        raise PreviewV2Error("keyword_style must be plain or felt")
     _recover_preview_publication(job)
     target = job.job_dir / "11-preview"
     review = target / "review.mp4"
@@ -1902,6 +1904,8 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             saved = validate_preview_opening(job, report)
             if saved is None or saved["options"] != opening:
                 raise PreviewV2Error("opening changed; revise preview before rebuilding")
+        if keyword_style is not None and report.get("keyword_style", "plain") != keyword_style:
+            raise PreviewV2Error("keyword style changed; revise preview before rebuilding")
         if broll_bubbles is not None and report.get("broll_bubbles") != broll_bubbles:
             raise PreviewV2Error("B-roll bubbles changed; revise preview before rebuilding")
         if (
@@ -2026,7 +2030,8 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
         with TemporaryDirectory(prefix="behind-keywords-", dir=stage) as keyword_work:
             try:
                 illustrated = behind_keywords.render_segments(arroll, visual_plan_payload, subtitle_plan,
-                                                              manifest, job.job_dir, Path(keyword_work))
+                                                              manifest, job.job_dir, Path(keyword_work),
+                                                              style=keyword_style or "plain")
                 behind_keywords.insert_segments(command, illustrated)
                 if bubble_inputs:
                     _insert_broll_bubbles(command, bubble_inputs,
@@ -2054,6 +2059,7 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             "subtitle_plan_sha256": subtitle_plan["subtitle_plan_sha256"],
             "broll_subtitle_cue_count": broll_subtitle_cue_count,
             **({"broll_bubbles": broll_bubbles} if bubble_inputs else {}),
+            **({"keyword_style": keyword_style} if keyword_style == "felt" else {}),
             "number_badges": bool(number_overlay),
             **({
                 "number_badge_layout": "stacked-v1",
@@ -2153,7 +2159,7 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
 
 
 def prepare_preview_v2(job: state.JobState, *, opening: object = None, music: object = None,
-                       broll_bubbles: object = None):
+                       broll_bubbles: object = None, keyword_style: str | None = None):
     with _PreviewLock(Path(job.job_dir)):
         current = (
             state.load_job(job.job_dir)
@@ -2174,6 +2180,8 @@ def prepare_preview_v2(job: state.JobState, *, opening: object = None, music: ob
             options["music"] = music
         if broll_bubbles is not None:
             options["broll_bubbles"] = broll_bubbles
+        if keyword_style is not None:
+            options["keyword_style"] = keyword_style
         result = _prepare_preview_v2_locked(current, **options)
         if current is not job:
             state._synchronize_committed_job(job)

@@ -1182,7 +1182,8 @@ def _execute_one_stage(job_dir: Path, project: Path, stage: str | None = None, *
                     'transition_frames': defaults['transition_frames'],
                     'user_confirmation': visual_confirmation.validate_visual_authorization(job)['payload']['user_confirmation']}
         preview_v2.prepare_preview_v2(job, opening=opening, music=data.get('music'),
-                                      broll_bubbles=data.get('broll_bubbles'))
+                                      broll_bubbles=data.get('broll_bubbles'),
+                                      keyword_style=data.get('keyword_style'))
         return _finish_stage(job_dir, stage)
     elif stage == 'delivery':
         from edit.hd.tools import qa_delivery_v2
