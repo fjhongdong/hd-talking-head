@@ -15,7 +15,7 @@ sys.path.insert(0, str(SKILL / 'scripts'))
 import run_stage
 from test_avatar_profile import avatar_fixture
 from edit.hd.tools import avatar_profile as ap, contract_artifacts as ca
-from edit.hd.tools import preview_v2 as preview, visual_confirmation as vc, visual_review as vr
+from edit.hd.tools import cli, storyboard, preview_v2 as preview, visual_confirmation as vc, visual_review as vr
 
 
 def segment(sid, start, end, avatar=False, overlay=False):
@@ -27,6 +27,128 @@ def segment(sid, start, end, avatar=False, overlay=False):
 
 
 class PlanningAndNumberTests(unittest.TestCase):
+    def storyboard(self, opening="local", *, tail=False):
+        speech = [{"text": "第一句。", "start": 0, "end": .8},
+                  {"text": "第二句。", "start": 1, "end": 1.7}]
+        payload = {"schema_version": 1, "opening": {"mode": opening}, "production": {},
+                   "rows": [{"shot_id": str(i + 1), "number": 90,
+                             "start_word": i, "end_word": i + 1, "quote": word["text"],
+                             "scene_id": "seg-shared", "picture": "真人讲话", "screen": "正式字幕",
+                             "audio": "原声", "depth": "真人与背景", "keywords": [], "rear_keywords": []}
+                            for i, word in enumerate(speech)],
+                   "scenes": [{"scene_id": "seg-shared", "mode": "aroll"}]}
+        if tail:
+            payload["tail"] = {"shot_id": "tail", "picture": "真人收稳", "screen": "无新增文字", "depth": "保持原景深"}
+        return storyboard.compile_storyboard(payload, speech, body_frames=48).plan
+
+    def test_full_storyboard_numbering_and_badges_share_real_rows(self):
+        for opening in ("local", "video", "static", "none"):
+            with self.subTest(opening=opening):
+                plan = self.storyboard(opening, tail=True)
+                rows = vc.approved_storyboard_numbered_rows(None, storyboard=plan)
+                expected = ["opening", "1", "2", "tail"] if opening != "none" else ["1", "2", "tail"]
+                self.assertEqual([row["row_id"] for row in rows], expected)
+                self.assertEqual([row["number"] for row in rows], list(range(1, len(expected) + 1)))
+                self.assertEqual([round(row["start"] * 24) for row in rows],
+                                 [0, 24, 48, 65] if opening != "none" else [0, 24, 41])
+                self.assertTrue(all(row["start"] < row["end"] for row in rows))
+                self.assertEqual(round(rows[-1]["end"] * 24), plan["duration_frames"])
+                table = storyboard.markdown(plan, [], [], "无新增生成")
+                labels = [line.split("|")[1].strip() for line in table.splitlines() if line.startswith("| ")][1:]
+                self.assertEqual(labels, [f"{i:02d}" for i in range(1, len(expected) + 1)])
+        plan = self.storyboard()
+        self.assertEqual([row["number"] for row in plan["rows"]], [2, 3])
+        self.assertEqual(len(plan["rows"]), 2)  # Trailing silence stays in the last spoken row.
+        self.assertEqual(len({row["segment_id"] for row in plan["rows"]}), 1)
+
+    def test_historical_storyboard_badges_keep_body_clock_and_speech_rows(self):
+        plan = self.storyboard(tail=True)
+        plan.pop("shot_numbering")
+        for i, row in enumerate(plan["rows"], 1):
+            row["number"] = i
+        rows = vc.approved_storyboard_numbered_rows(None, storyboard=plan)
+        self.assertEqual([(r["row_id"], r["number"], r["start"], r["end"]) for r in rows],
+                         [("1", 1, 0, 1), ("2", 2, 1, 41/24)])
+        self.assertNotEqual(preview._number_atlas([1]).tobytes(),
+                            preview._number_atlas([1], min_digits=2).tobytes())
+
+    def test_final_clock_badges_do_not_add_opening_offset_again(self):
+        rows = vc.approved_storyboard_numbered_rows(None, storyboard=self.storyboard(tail=True))
+        overlay = {"atlas": Path("number-badges.png"), "clock": "final", "rows": [
+            {"start_frame": round(row["start"] * 24), "end_frame": round(row["end"] * 24)} for row in rows]}
+        command = ["ffmpeg", "-i", "body.mp4", "-filter_complex", "[0:v]null[outv]", "-map", "0:a", "out.mp4"]
+        actual = preview._with_number_overlay(command, overlay, {"body_offset_frames": 24})
+        filters = actual[actual.index("-filter_complex") + 1]
+        for start, end in ((0, 24), (24, 48), (48, 65), (65, 72)):
+            self.assertIn(f"gte(n,{start})*lt(n,{end})", filters)
+        self.assertEqual(actual[actual.index("-map") + 1], "0:a")
+
+    def test_current_and_historical_badge_reports_reverify_their_own_clock_and_style(self):
+        for current in (True, False):
+            with self.subTest(current=current), tempfile.TemporaryDirectory() as tmp:
+                plan = self.storyboard(tail=True)
+                if not current:
+                    plan.pop("shot_numbering")
+                    for i, row in enumerate(plan["rows"], 1):
+                        row["number"] = i
+                root = Path(tmp)
+                stage = root / "11-preview"
+                stage.mkdir()
+                rows = vc.approved_storyboard_numbered_rows(None, storyboard=plan)
+                atlas = preview._write_number_atlas(stage / "number-badges.png",
+                    [row["number"] for row in rows], min_digits=2 if current else 1)
+                report = {"status": "completed", "scope": "technical", "evidence": [],
+                          "number_badges": True,
+                          "number_badge_layout": storyboard.SHOT_NUMBERING if current else "stacked-v1",
+                          "number_badge_atlas_sha256": ca.sha256_file(atlas),
+                          "storyboard_plan_sha256": ca.sha256_json(plan), "storyboard_transitions": [],
+                          "number_badge_schedule": [
+                              {"row_id": row["row_id"], "number": row["number"], "slot": 0,
+                               "start_frame": round(row["start"] * 24) + (0 if current else 24),
+                               "end_frame": round(row["end"] * 24) + (0 if current else 24)} for row in rows]}
+                report["qa_report_sha256"] = ca.sha256_json(report)
+                ca.write_json_artifact(stage / "qa-report.json", report)
+                ca.write_json_artifact(stage / "source-manifest.json", {})
+                (stage / "review.mp4").write_bytes(b"fixture media identity")
+                direction = root / "07-visual-direction"
+                direction.mkdir()
+                ca.write_json_artifact(direction / "visual-plan.json", {"segments": []})
+                def records(directory):
+                    return [{"path": str(path.relative_to(root)), "sha256": ca.sha256_file(path),
+                             "bytes": path.stat().st_size} for path in directory.iterdir()]
+                job = SimpleNamespace(job_dir=root, stages={
+                    "preview": {"status": "ready", "artifacts": records(stage)},
+                    "visual_direction": {"status": "completed", "artifacts": records(direction)}})
+                with mock.patch.object(vc, "load_approved_storyboard", return_value=plan), \
+                     mock.patch.object(preview, "validate_preview_opening", return_value={"body_offset_frames": 24}):
+                    self.assertEqual(preview._validate_published_preview_inventory(job, report), plan)
+                    report["number_badge_schedule"][0]["start_frame"] += 1
+                    report.pop("qa_report_sha256")
+                    report["qa_report_sha256"] = ca.sha256_json(report)
+                    with self.assertRaisesRegex(preview.PreviewV2Error, "schedule differs"):
+                        preview._validate_published_preview_inventory(job, report)
+
+    def test_revision_uses_displayed_number_before_numeric_stable_id(self):
+        plan = self.storyboard(tail=True)
+        job = SimpleNamespace()
+        with mock.patch.object(cli, "load_job", return_value=job), \
+             mock.patch.object(vc, "load_approved_storyboard", return_value=plan), \
+             mock.patch.object(cli, "_summary", return_value={}), \
+             mock.patch.object(cli, "revise") as revise:
+            args = SimpleNamespace(job="fixture", artifact_scope=[], shot=["02", "3", "04"],
+                                   stage="visual_assets", reason="fixture revision")
+            cli._revise(args)
+            revise.assert_called_once_with(job, "visual_assets", args.reason, artifact_scope=("seg-shared",))
+            args.shot = ["1"]
+            with self.assertRaisesRegex(cli.WorkflowError, "no body scene"):
+                cli._revise(args)
+            args.stage = "preview"
+            cli._revise(args)
+            revise.assert_called_with(job, "preview", args.reason, artifact_scope=())
+            args.shot = ["5"]
+            with self.assertRaisesRegex(cli.WorkflowError, "unknown storyboard shot"):
+                cli._revise(args)
+
     def test_default_groups_are_complete_and_omission_is_rejected(self):
         source = [segment('a',0,2), segment('b',2,3,True),
                   segment('c',3,4,True), segment('d',4,6)]

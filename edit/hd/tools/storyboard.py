@@ -1,9 +1,9 @@
 """Compile the single authored storyboard into existing native production inputs.
 
 Input v1: opening, rows, scenes, production, and optional tail/keyword_style.
-Rows carry stable shot_id/number, exact start_word/end_word/quote, scene_id, picture, screen,
-audio, depth, transition, keywords and rear_keywords. All authored keyword
-windows use absolute edited-body frames. Scene IDs are physical segment IDs;
+Rows carry stable shot_id, exact start_word/end_word/quote, scene_id, picture, screen,
+audio, depth, transition, keywords, rear_keywords and optional dialogue_bubbles.
+Keyword and dialogue windows use absolute edited-body frames. Scene IDs are physical segment IDs;
 a scene is described once and may span consecutive sentence rows. Production
 contains native treatment metadata; beat_sheet and semantic_lists are derived.
 No files, Jobs, media generation or production state are changed here.
@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 FPS = 24
+SHOT_NUMBERING = "full-film-v1"
 TRANSITION_LABELS = {"continuous": "延续", "cut": "直接切", "match": "匹配切",
                      "motion": "动作接切", "occlusion": "遮挡揭示", "dissolve": "叠化"}
 REVEAL_DIRECTIONS = {"left": "从左侧揭开", "right": "从右侧揭开",
@@ -48,13 +49,6 @@ def _integer(value, label, minimum=0):
     if type(value) is not int or value < minimum:
         raise StoryboardError(f"{label} must be an integer >= {minimum}")
     return value
-
-
-def _number(raw, shot_id):
-    number = raw.get("number")
-    if number is None and re.fullmatch(r"[0-9]+", shot_id):
-        number = int(shot_id)
-    return _integer(number, f"{shot_id}.number", 1)
 
 
 def _transition(value, label, *, last=False):
@@ -137,6 +131,37 @@ def _keyword_fields(raw, row):
     row["keywords"], row["rear_keywords"] = copy.deepcopy(keywords), copy.deepcopy(rear)
 
 
+def _dialogue_fields(cues, row, scene_end):
+    """Keep dialogue on its spoken clock when a continuous B-roll scene changes framing."""
+    from .visual_strategy import PHONE_TOP_SAFE_Y
+
+    if not isinstance(cues, list) or row["decision"] != "broll":
+        raise StoryboardError("parent dialogue bubbles belong to a B-roll row")
+    result = []
+    required = {"text", "start_frame", "end_frame", "x", "y"}
+    for cue in cues:
+        if not isinstance(cue, dict) or not required <= set(cue) or set(cue) - required - {"style", "tail_x"}:
+            raise StoryboardError("a dialogue bubble needs text, body-frame timing and a position")
+        text = _text(cue["text"], "dialogue text").strip()
+        if not text.isprintable():
+            raise StoryboardError("dialogue text must fit on one line")
+        start = _integer(cue["start_frame"], "dialogue start")
+        end = _integer(cue["end_frame"], "dialogue end")
+        if not row["start_frame"] <= start < row["end_frame"] or not start + FPS <= end <= scene_end:
+            raise StoryboardError("dialogue must start in its shot and stay within the shared scene for at least 24 frames")
+        x = _integer(cue["x"], "dialogue x")
+        y = max(_integer(cue["y"], "dialogue y"), PHONE_TOP_SAFE_Y)
+        tail_x = cue.get("tail_x")
+        if x >= 1080 or y >= 1920 or (tail_x is not None and _integer(tail_x, "dialogue tail x") >= 1080):
+            raise StoryboardError("dialogue anchors must lie on the portrait canvas")
+        style = cue.get("style", "paper")
+        if style not in ("paper", "felt"):
+            raise StoryboardError("dialogue style must be paper or felt")
+        result.append({"text": text, "start_frame": start, "end_frame": end, "x": x,
+                       "y": y, "tail_x": tail_x, "style": style})
+    return result
+
+
 def _boundary_checks(rows):
     rear_keywords = [word for row in rows for word in row["rear_keywords"]]
     span_ends = {row["scene_id"]: row["end_frame"] for row in rows}
@@ -199,6 +224,29 @@ def _overlay_tracks(raw, rows, body_frames):
     return tracks
 
 
+def set_full_frame_base_layout(strategy):
+    """Place a single native full-frame base on its original canvas."""
+    components = strategy.get("components", [])
+    if strategy.get("composition", {}).get("family") != "single_full_frame" or len(components) != 1:
+        return
+    base = components[0]
+    if (base.get("kind") == "code_generated" and base.get("layer_role") == "base"
+            and base.get("layout_slot") == "main"):
+        base["layout_slot"] = "full_frame"
+
+
+def set_director_beat_fields(selection, director):
+    """Take native handoff fields from the scene that owns the approved component."""
+    segments = {segment["segment_id"]: segment for segment in director["segments"]}
+    for group in ("beats", "overlay_beats"):
+        for beat in selection.get(group, []):
+            segment = segments[beat["segment_id"]]
+            component = next(component for component in segment["visual_strategy"]["components"]
+                             if component["component_id"] == beat["component_id"])
+            beat.setdefault("intent_statement", segment["visual_intent"]["statement"])
+            beat.setdefault("component_brief", component["brief"])
+
+
 def compile_storyboard(payload, speech, *, body_frames):
     """Return deterministic native director/treatment and the approved full plan.
 
@@ -249,7 +297,10 @@ def compile_storyboard(payload, speech, *, body_frames):
                    transition=_transition(opening.get("transition"), "opening.transition"), keywords=[], rear_keywords=[])
     if opening["transition"]["frames"]:
         raise StoryboardError("opening supports an editorial cut; rendered transition effects apply to body rows")
-    rows, cursor, ids, used, numbers = [], 0, {opening["shot_id"]}, [], set()
+    opening.pop("number", None)
+    if offset:
+        opening["number"] = 1
+    rows, cursor, ids, used = [], 0, {opening["shot_id"]}, []
     for index, raw in enumerate(rows_in):
         if not isinstance(raw, dict):
             raise StoryboardError("each sentence row must be an object")
@@ -257,10 +308,7 @@ def compile_storyboard(payload, speech, *, body_frames):
         if sid in ids:
             raise StoryboardError("shot_id must be unique and stable")
         ids.add(sid)
-        number = _number(raw, sid)
-        if number in numbers:
-            raise StoryboardError("visible shot numbers must be unique")
-        numbers.add(number)
+        number = index + 1 + bool(offset)
         start, end = raw.get("start_word"), raw.get("end_word")
         if type(start) is not int or type(end) is not int or start != cursor or not start < end <= len(speech):
             raise StoryboardError("sentence word spans must cover all approved speech without gaps or overlaps")
@@ -300,6 +348,8 @@ def compile_storyboard(payload, speech, *, body_frames):
         _keyword_fields(raw, row)
         if "overlay" in raw:
             row["overlay"] = _text(raw["overlay"], f"{sid}.overlay")
+        if "dialogue_bubbles" in raw:
+            row["dialogue_bubbles"] = raw["dialogue_bubbles"]
         rows.append(row); cursor = end
     if cursor != len(speech):
         raise StoryboardError("sentence rows must cover the complete approved speech")
@@ -322,9 +372,7 @@ def compile_storyboard(payload, speech, *, body_frames):
         shot_id = _text(tail.get("shot_id", "tail"), "tail.shot_id")
         if shot_id in ids:
             raise StoryboardError("tail shot_id must be unique")
-        number = _number(tail, shot_id)
-        if number in numbers:
-            raise StoryboardError("tail visible number must be unique")
+        number = len(rows) + 1 + bool(offset)
         rows[-1]["end_frame"] = begin
         if any(k["end_frame"] > begin for row in rows for k in row["rear_keywords"]):
             raise StoryboardError("rear keyword must end before the explicit silent tail")
@@ -359,6 +407,7 @@ def compile_storyboard(payload, speech, *, body_frames):
             if isinstance(segment.get(key), dict):
                 segment[key]["segment_id"] = scene_id
         strategy = segment.get("visual_strategy", {})
+        set_full_frame_base_layout(strategy)
         components = strategy.get("components", [])
         refs = [{"segment_id": scene_id, "component_id": component["component_id"]} for component in components]
         uses = {component_use(segment, component) for component in components}
@@ -374,6 +423,8 @@ def compile_storyboard(payload, speech, *, body_frames):
                            "broll": base + ("＋真人圆窗" if presenter == "bottom_window" else "")}[decision]
             row["decision"] = decision
             row["components"] = copy.deepcopy(refs)
+            if "dialogue_bubbles" in row:
+                row["dialogue_bubbles"] = _dialogue_fields(row["dialogue_bubbles"], row, grouped[-1]["end_frame"])
             if "overlay" in row and decision != "overlay":
                 raise StoryboardError("an overlay description must reference a real transparent overlay")
             if row["rear_keywords"] and strategy.get("composition", {}).get("presenter_mode") != "full_frame":
@@ -415,6 +466,8 @@ def compile_storyboard(payload, speech, *, body_frames):
             beats.append(beat)
         director["segments"].append(segment)
     treatment = {**production, "semantic_lists": semantic, "beat_sheet": beats}
+    if "skill_selection" in treatment:
+        set_director_beat_fields(treatment["skill_selection"], director)
     validate_semantic_lists(treatment, director, speech)
     from .visual_confirmation import _validate_beat_sheet
     _validate_beat_sheet(treatment, director, speech)
@@ -434,8 +487,13 @@ def compile_storyboard(payload, speech, *, body_frames):
         raise StoryboardError("keyword_style must be plain or felt")
     for row in rows:
         row.update(final_start_frame=row["start_frame"] + offset, final_end_frame=row["end_frame"] + offset)
-    plan = {"schema_version": 1, "fps": FPS, "body_frames": body_frames, "duration_frames": offset + body_frames,
+    plan = {"schema_version": 1, "shot_numbering": SHOT_NUMBERING,
+            "fps": FPS, "body_frames": body_frames, "duration_frames": offset + body_frames,
             "opening": opening, "rows": rows, "keyword_style": style}
+    dialogue = sorted((cue for row in rows for cue in row.get("dialogue_bubbles", [])),
+                      key=lambda cue: cue["start_frame"])
+    if any(a["end_frame"] > b["start_frame"] for a, b in zip(dialogue, dialogue[1:])):
+        raise StoryboardError("dialogue cues must take turns on the same screen")
     tracks = _overlay_tracks(payload.get("overlay_tracks", []), rows, body_frames)
     if tracks:
         plan["overlay_tracks"] = tracks
@@ -469,7 +527,8 @@ def markdown(plan, numbered_component_rows, generation_steps, cost_note):
         components[key] = component
     lines = ["| 镜号 | 成片起止时间 | 口播原话 | 口播关键词 | 分镜类型／画面与动作 | 屏显与口播节奏 | 接下一镜 | 制作备注 |",
              "|---|---|---|---|---|---|---|---|"]
-    visible = ([plan["opening"]] if plan["opening"]["duration_frames"] else []) + plan["rows"]
+    offset = plan["opening"]["duration_frames"]
+    visible = ([plan["opening"]] if offset else []) + plan["rows"]
     seen, counted_steps = set(), set()
     scene_shots = {}
     independent = {track["id"]: track for track in plan.get("overlay_tracks", [])}
@@ -534,12 +593,16 @@ def markdown(plan, numbered_component_rows, generation_steps, cost_note):
             if row["end_frame"] < independent[identifier]["end_frame"]:
                 transition_text += f"；贴片 {identifier} 继续"
         highlights = [f"后景：{word.get('display', word['text'])}（原话：{word['text']}；{word['start_frame']}–{word['end_frame']}正文帧）" for word in row["rear_keywords"]]
+        dialogue = [
+            f"气泡「{cue['text']}」 {_time(cue['start_frame'] + offset, cue['end_frame'] + offset)}"
+            for cue in row.get("dialogue_bubbles", [])
+        ]
         picture_type = row["type"] if row["kind"] == "speech" else ("无声片头" if row["kind"] == "opening" else "无声尾段")
         values = (_shot_label(row), _time(final_start, final_end), row.get("display_quote") or row.get("quote") or "无口播",
                   "、".join(row["keywords"]) or "—", picture_type + "：" + row["picture"] +
                   ("<br>贴片：" + row["overlay"] if row.get("overlay") else "") +
                   "".join("<br>" + note for note in sticker_notes) + "<br>空间与景深：" + row["depth"],
-                  "<br>".join([row["screen"], row["audio"], *highlights]), transition_text, "<br>".join(route))
+                  "<br>".join([row["screen"], row["audio"], *highlights, *dialogue]), transition_text, "<br>".join(route))
         lines.append("| " + " | ".join(_cell(value) for value in values) + " |")
     images = sum(step["purpose"] == "image" for step in generation_steps)
     videos = sum(step["purpose"] == "video" for step in generation_steps)

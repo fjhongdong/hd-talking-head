@@ -311,7 +311,8 @@ def task_source(director, treatment, segment_id, component_id):
     if len(rows) != 1 or len(beats) != 1 or len(components) != 1:
         raise ValueError('Native motion requires one actual parent semantic row and beat')
     row, beat, component = rows[0], beats[0], components[0]
-    if beat.get('semantic_row_id') != row['row_id'] or beat.get('component_brief') != component['brief']:
+    if (beat.get('semantic_row_id') != row['row_id']
+            or ('component_brief' in beat and beat['component_brief'] != component['brief'])):
         raise ValueError('Native motion task differs from the selected parent component')
     return {'semantic_row_id': row['row_id'], 'quote': row['quote'], 'semantic': row['semantic'],
             'required_change': beat['required_change'], 'component_brief': component['brief']}

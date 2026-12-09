@@ -1,5 +1,9 @@
 # Punk Cover Prompt Blueprint
 
+For WeChat public account covers, apply the selected style to two compositions of the same idea. Prepare an exact 2.35:1 wide cover and an independently arranged 1:1 share thumbnail. Assemble both into the single upload master specified in SKILL.md after generation. Layout guides and crop labels stay outside the artwork.
+
+For a native no-text mode selected through the text-free cover index, omit title hierarchy, labels, subtitles and all typography from the prompt. Use the article title only to derive the visual concept.
+
 This blueprint defines the complete cover-prompt shape used by `punk-cover`.
 
 `styles/{style-id}/STYLE.md` is a reusable visual style atom. This blueprint is the cover shape. The final `prompts/01-cover.md` must compile the selected style atom into this cover shape and read like one complete image-generation prompt.

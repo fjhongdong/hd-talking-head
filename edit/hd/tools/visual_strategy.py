@@ -1006,7 +1006,7 @@ def validate_sweety_web_use(
         or component.get("kind") != "code_generated"
         or component.get("media_type") not in {"animation", "video"}
         or role != "base"
-        or layout_slot != "full_frame"
+        or layout_slot not in {"main", "full_frame"}
     ):
         raise _error("standalone Sweety web B-roll requires a single full-frame base")
     return True

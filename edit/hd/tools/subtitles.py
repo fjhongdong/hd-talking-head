@@ -1082,6 +1082,7 @@ def _map_words(
     for word in words:
         source_start = float(word["start"])
         source_end = float(word["end"])
+        fragments: list[tuple[float, float]] = []
         for interval_index, interval in enumerate(timeline["segments"]):
             overlap_start = max(source_start, float(interval["source_start"]))
             overlap_end = min(source_end, float(interval["source_end"]))
@@ -1094,16 +1095,14 @@ def _map_words(
                 # the first retained word. It no longer belongs to this speech.
                 continue
             offset = float(interval["timeline_start"]) - float(interval["source_start"])
-            mapped.append(
-                {
-                    "text": word["text"],
-                    "start": overlap_start + offset,
-                    "end": overlap_end + offset,
-                }
-            )
+            fragments.append((overlap_start + offset, overlap_end + offset))
             if any(character.isalnum() for character in text):
                 spoken_intervals.add(interval_index)
-            break
+        if fragments:
+            # An acoustic pause can divide one Scribe token. Keep its text once
+            # while spanning all retained pronunciation on the edited timeline.
+            mapped.append({"text": word["text"], "start": fragments[0][0],
+                           "end": fragments[-1][1]})
     if not mapped:
         raise _fail()
     return mapped

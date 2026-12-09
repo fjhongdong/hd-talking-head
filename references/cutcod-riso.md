@@ -9,7 +9,7 @@ CutCod 只用于发现来源。已有 OpenFilm、Huashu、HyperFrames 等来源�
 从完整口播命题出发，再在整个能力库比较动作和信息表达：
 
 - `title / quote`：章节转折、已说出的结论；不是万能字幕。
-- `number / compare`：明确数字或同单位对比。原生计数会取整，只接非负整数；不得虚构统计、效果比例或退款成功。不同单位必须先按真实换算关系提供同一尺度的 `base`。
+- `number / compare`：明确数字或同单位对比。数字输入只接非负整数；不得虚构统计、效果比例或退款成功。不同单位必须先按真实换算关系提供同一尺度的 `base`。
 - `converge / network`：归类汇聚、集合连结。示意节点数量不冒充真实个数；类别名称仅取原文已给内容。
 - `focus / steps`：选项取舍、真实有先后关系的步骤。并列清单不画成流程，选择高亮不冒充实际完成。
 - `shot`：真实本地资料截图和原生批注。必须冻结图像、来源和实际区域；禁止占位图、网页 URL、凭空标注。
@@ -31,7 +31,7 @@ CutCod 只用于发现来源。已有 OpenFilm、Huashu、HyperFrames 等来源�
 
 截图输入唯一格式：`assets=[{media_ref:"shot",job_path:"本Job相对路径",scene_path:"assets/shots/shot.png",sha256:"真实SHA256"}]`，可用 png/jpg/webp；`data.img` 必须是 `../` 加该 scene_path，不能空白。其他模板 assets 为空。
 
-接法调用上游 `createProject / addTemplate` 创建独立制作输入，只替换该副本的 `const DATA`。原模板、样式、GSAP、动作和字体不变。先运行上游 `qa.mjs`，再调用 `render.mjs`。只有完整内容通过后才出片，不自动缩字、改布局、重试、切换模板或自写 fallback。失败完整日志保存在项目 `runtime/riso-renders/native-*/invocation.json`，先分析再请求超出当前范围的修复。
+接法调用上游 `createProject / addTemplate` 创建独立制作输入。其余九种模板只替换该副本的 `const DATA`。`number` 在同一副本内用原生 `Riso.inkBox / fit / comp / C.stamp` 生成数字组：先测完整数值、前后缀与单位的墨迹，按可用宽高等比适配数字，单位紧跟数字下沿并按墨迹右端对齐；整体从边界以内盖章入场，不对字形做显影遮罩或计数替换。沿用原生色本、字体、纸纹、镜头、讲述文字与压条。上游源码、assets、GSAP、QA、renderer 均不改，模板身份与 DATA、时长、调用参数不变；已完成的 Job 媒体不回写。先运行上游 `qa.mjs`，再调用 `render.mjs`。只有完整内容通过后才出片，除上述 `number` 的确定性排版外，不因失败自动缩字、改布局、重试、切换模板或自写 fallback。失败完整日志保存在项目 `runtime/riso-renders/native-*/invocation.json`，先分析再请求超出当前范围的修复。
 
 父级用 `CHROME` 原生启动入口指定项目内的 `scripts/riso_chrome_launcher.py`。每个原生阶段用自己的 Chrome profile 和日志，通知进程从该 profile 读取调试端口。结束时先收尾本次登记的 Chrome，再检查仍持有本次日志的同用户 Crashpad。QA、渲染和导出共享一次调用的截止时间。原生 QA 与渲染均真实退出成功后，才检查原始媒体并归一化。超时和异常保留日志供定位。
 

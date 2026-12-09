@@ -41,11 +41,19 @@ Use $punk-ip-video-cover ...
 
 可选平台包括小红书、微信公众号、X、Instagram、Facebook、LinkedIn、YouTube、TikTok、Pinterest、Snapchat、Reddit、Threads、Bluesky 和 Medium。完整映射见 [`platform-catalog.md`](./skills/punk-cover/references/platform-catalog.md)。
 
-当前生图工具只支持 `1:1`、`2:3`、`3:2`、`4:3`、`3:4`、`9:16`、`16:9`、`21:9`。当平台或自定义请求比例不受支持时，Skill 会明确说明“只能生成最接近的比例”，自动使用最近的支持比例：X 的 `5:2` 和微信公众号的 `2.35:1` 都使用 `21:9`。这只是生图工具的比例限制，不宣称符合任何平台的封面尺寸标准。
+当前生图工具只支持 `1:1`、`2:3`、`3:2`、`4:3`、`3:4`、`9:16`、`16:9`、`21:9`。当平台或自定义请求比例不受支持时，Skill 会明确说明“只能生成最接近的比例”，自动使用最近的支持比例：X 的 `5:2` 和微信公众号**上半幅**的 `2.35:1` 在生图阶段都使用 `21:9`。这只是生图工具的比例限制，不宣称符合任何平台的封面尺寸标准。
 
-`punk-cover` supports the same global platform set in English mode. If a requested ratio is not supported by the image tool, it states that only the closest supported ratio can be generated and uses it automatically. For example, X `5:2` and WeChat public account `2.35:1` both resolve to `21:9`.
+`punk-cover` supports the same global platform set in English mode. If a requested ratio is not supported by the image tool, it states that only the closest supported ratio can be generated and uses it automatically. For example, X `5:2` and the WeChat wide panel `2.35:1` both resolve to `21:9`.
 
 X 封面默认交付 **5:2**（例如 2000 × 800）。按手机信息流居中裁成 **2:1** 预览，标题、人物面部、标志等关键信息放在横向 **15%–85%**、纵向 **10%–80%** 以内。这个预览比例来自手机文章卡片实测，不同客户端可能有差异。
+
+[5:2 发布样图](./screenshots/x-mobile-safe-area/gemini-hello-x-5x2.png) · [安全区示意](./screenshots/x-mobile-safe-area/gemini-hello-guides.png) · [2:1 手机预览](./screenshots/x-mobile-safe-area/gemini-hello-mobile-preview.png)。示意图中，灰色两侧是预览裁掉的部分，绿框内放关键内容。发布文件不带辅助线。
+
+**微信公众号封面**
+
+默认只交付一张可上传的 **1880 × 1600 母图（2.35:2）**。上半幅是完整的 1880 × 800 横封面。右下角是为转发卡片单独构图的 800 × 800 方封面，左下 1080 × 800 留白。成品保持整张，不裁切，也不另外导出横图或方图。下图是确认的交付样式。
+
+[![微信公众号封面](./screenshots/wechat-public-account/gemini-master.png)](./screenshots/wechat-public-account/gemini-master.png)
 
 ### 使用示例
 
@@ -132,6 +140,7 @@ Use $punk-cover to create prompt-only output for this X cover, style 黑白灰�
 | 极简轻科技 | `minimal-light-tech` | 科技产品、工具教程、品牌概念和轻科技主题的纯白留白封面 |
 | 古典油画 · 极简视觉隐喻 | `classical-oil-minimal-metaphor` | 纯白背景、彩色古典油画剪裁、单一巧妙隐喻；无任何文字，默认请求比例 5:2 |
 | 文学写实油画 | `literary-painterly-realism` | [指定样图 · 窗边书桌](./screenshots/punk-cover-styles/literary-painterly-realism.png) |
+| 极简一笔画概念插画 | `continuous-line-editorial-illustration` | [指定样图 · 谷歌学英语](./screenshots/punk-cover-styles/continuous-line-editorial-illustration.png) |
 | 极简视觉隐喻风 | `minimal-visual-metaphor` | AI、商业科技、产品、组织和系统变化的极简实体隐喻封面 |
 | 极简视觉隐喻风 · 纯图版 | `minimal-visual-metaphor-text-free` | 明亮的暖白纸底与自然柔光。让低饱和浅绿主要显在玻璃切边和叠层，保留透过玻璃可见的物体；用石墨灰的细线、小面积哑光金属和柔和接触阴影表现尺度与材质。 |
 
@@ -163,12 +172,16 @@ Use $punk-cover to create prompt-only output for this X cover, style 黑白灰�
 | 复古日本科幻动画 | 法式极简墨线海报 | 品牌协同连接 |
 | ![Anthropic Research 风格](./screenshots/punk-cover-styles/anthropic-research-style.png) | ![kimi风格](./screenshots/punk-cover-styles/kimi-stlye.png) | ![极简视觉隐喻风](./screenshots/punk-cover-styles/minimal-visual-metaphor.png) |
 | Anthropic Research 风格 | kimi风格 | 极简视觉隐喻风 |
-| ![极简轻科技](./screenshots/punk-cover-styles/minimal-light-tech.png) | ![古典油画 · 极简视觉隐喻](./screenshots/punk-cover-styles/classical-oil-minimal-metaphor.png) | |
-| 极简轻科技 | 古典油画 · 极简视觉隐喻 | |
+| ![极简轻科技](./screenshots/punk-cover-styles/minimal-light-tech.png) | ![古典油画 · 极简视觉隐喻](./screenshots/punk-cover-styles/classical-oil-minimal-metaphor.png) | ![极简一笔画概念插画](./screenshots/punk-cover-styles/continuous-line-editorial-illustration.png) |
+| 极简轻科技 | 古典油画 · 极简视觉隐喻 | 极简一笔画概念插画 |
 
 古典油画示例为用户提供的风格参考图，不是生成验收样张；新图需重新构思人物与动作，并保证关键主体完整、四周留白。
 
-### 四款纯图版
+### 纯图封面
+
+默认无字的风格有 **古典油画 · 极简视觉隐喻**、**文学写实油画** 和 **极简一笔画概念插画**。一笔画样图中的 hello 是耳机线的一部分，明确要求无字时也省去这类字母。黑白复古蚀刻版画封面、立体纸雕概念海报、纸面击凸压凹封面、科研期刊概念和极简轻科技也可直接指定「无文字」。[查看完整纯图目录与调用方式](./skills/punk-cover/references/style-catalog.md#纯图封面--text-free-covers)
+
+下列四张是独立纯图版的示例。
 
 | 法式极简墨线海报 | Anthropic Research 风格 |
 | --- | --- |

@@ -6377,11 +6377,11 @@
     {
       "path": "vendor/Punk-Skill",
       "repository": "https://github.com/adrianpunk/Punk-Skill.git",
-      "commit": "e22fc18656c46035edc944496342bb80ea4e124e",
+      "commit": "3401885c5a2df8506f0e502941025d3f7094a10f",
       "archives": [
-        "archives/sources/Punk-Skill-e22fc186.git.part-000"
+        "archives/sources/Punk-Skill-3401885c.git.part-000"
       ],
-      "sha256": "282bcdb23052ba21d92ceabd1e605ecb387776a74b47a6d3453102b098161f42"
+      "sha256": "addf7a01d94ba3031b993e210ef51e92b41df39d8affa9c526da0673aea5566b"
     },
     {
       "path": "vendor/wise-motion",

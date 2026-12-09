@@ -41,9 +41,17 @@ Use $punk-ip-video-cover ...
 
 The available platform choices include Xiaohongshu, WeChat public accounts, X, Instagram, Facebook, LinkedIn, YouTube, TikTok, Pinterest, Snapchat, Reddit, Threads, Bluesky, and Medium. See the complete mapping in [`platform-catalog.md`](./skills/punk-cover/references/platform-catalog.md).
 
-The current image-generation tool supports only `1:1`, `2:3`, `3:2`, `4:3`, `3:4`, `9:16`, `16:9`, and `21:9`. When a platform or custom requested ratio is unsupported, the Skill clearly states that only the closest ratio can be generated and uses the closest supported ratio automatically. X `5:2` and WeChat public account `2.35:1` both use `21:9`. This describes an image-tool limitation and does not claim compliance with any platform's cover-size standard.
+The current image-generation tool supports only `1:1`, `2:3`, `3:2`, `4:3`, `3:4`, `9:16`, `16:9`, and `21:9`. When a platform or custom requested ratio is unsupported, the Skill clearly states that only the closest ratio can be generated and uses the closest supported ratio automatically. X `5:2` and the WeChat wide panel `2.35:1` both use `21:9`. This describes an image-tool limitation and does not claim compliance with any platform's cover-size standard.
 
 X covers default to a **5:2** publishing file (for example, 2000 × 800). Preview a centered **2:1** crop for mobile. Keep titles, faces, logos and other essential details within **15–85%** of the width and **10–80%** of the height. The preview approximates an observed mobile Article card and may vary by client.
+
+[5:2 publishing example](./screenshots/x-mobile-safe-area/gemini-hello-x-5x2.png) · [Safe area guide](./screenshots/x-mobile-safe-area/gemini-hello-guides.png) · [2:1 mobile preview](./screenshots/x-mobile-safe-area/gemini-hello-mobile-preview.png). The shaded sides fall outside the preview. Keep essential details inside the green frame. Publish the clean image.
+
+**WeChat public account covers**
+
+The default delivery is **one uploadable 1880 × 1600 master (2.35:2)**. The top holds the full 1880 × 800 wide cover. A separately composed 800 × 800 forwarding thumbnail sits at the bottom right. The bottom-left 1080 × 800 area stays blank. Deliver the canvas intact. Do not crop it or export additional panel images by default.
+
+[![WeChat public account covers](./screenshots/wechat-public-account/gemini-master.png)](./screenshots/wechat-public-account/gemini-master.png)
 
 ### Usage examples
 
@@ -130,6 +138,7 @@ Style IDs remain the same in both language modes. Localized names and use-case d
 | Minimal Light Tech | `minimal-light-tech` | Light-tech, tools, products, and tutorials with clean white space and a gradient anchor |
 | Classical Oil Painting Minimal Metaphor | `classical-oil-minimal-metaphor` | Text-free Old Master oil-painting collage, pure white space, and one poetic visual metaphor |
 | Literary Painterly Realism | `literary-painterly-realism` | [Selected visual reference · Desk by the window](./screenshots/punk-cover-styles/literary-painterly-realism.png) |
+| Continuous Line Editorial Illustration | `continuous-line-editorial-illustration` | [Selected example · Learning English with Gemini](./screenshots/punk-cover-styles/continuous-line-editorial-illustration.png) |
 | Minimal Visual Metaphor | `minimal-visual-metaphor` | Business technology, AI, products, organizations, workflows, and system change |
 | Minimal Visual Metaphor (Text-Free) | `minimal-visual-metaphor-text-free` | Text-free illustration. Graphite sculpture and frosted green glass. |
 
@@ -161,12 +170,14 @@ Style IDs remain the same in both language modes. Localized names and use-case d
 | Retro Japanese Sci-Fi Anime Cover | French Minimal Ink Poster | Brand Collaboration Connection |
 | ![Anthropic Research Style](./screenshots/punk-cover-styles/anthropic-research-style.png) | ![Kimi Style](./screenshots/punk-cover-styles/kimi-stlye.png) | ![Minimal Visual Metaphor](./screenshots/punk-cover-styles/minimal-visual-metaphor.png) |
 | Anthropic Research Style | Kimi Style | Minimal Visual Metaphor |
-| ![Minimal Light Tech](./screenshots/punk-cover-styles/minimal-light-tech.png) | ![Classical Oil Painting Minimal Metaphor](./screenshots/punk-cover-styles/classical-oil-minimal-metaphor.png) | |
-| Minimal Light Tech | Classical Oil Painting Minimal Metaphor | |
+| ![Minimal Light Tech](./screenshots/punk-cover-styles/minimal-light-tech.png) | ![Classical Oil Painting Minimal Metaphor](./screenshots/punk-cover-styles/classical-oil-minimal-metaphor.png) | ![Continuous Line Editorial Illustration](./screenshots/punk-cover-styles/continuous-line-editorial-illustration.png) |
+| Minimal Light Tech | Classical Oil Painting Minimal Metaphor | Continuous Line Editorial Illustration |
 
 The classical oil-painting example is a user-provided style reference, not a generated validation sample. Use fresh subjects and keep all key elements inside white margins.
 
-### Text-free samples
+### Text-free covers
+
+Classical Oil Painting Minimal Metaphor, Literary Painterly Realism and Continuous Line Editorial Illustration are wordless by default. The line illustration can incorporate a word into its contour unless a text-free image is explicitly requested. Five other styles have a native no-text setting. The gallery below shows the four dedicated text-free variants. [See all styles and their settings](./skills/punk-cover/references/style-catalog.md#纯图封面--text-free-covers)
 
 | French Minimal Ink Poster | Anthropic Research Style |
 | --- | --- |

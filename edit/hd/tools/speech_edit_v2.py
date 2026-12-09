@@ -976,6 +976,69 @@ def _quiet_ranges(
     return runs
 
 
+def _pcm_pause_ranges(
+    rate: int, samples: array, start: float, end: float, *,
+    average_limit: float, require_speech_context: bool = False,
+) -> list[tuple[float, float]]:
+    """Find quiet islands, admitting steady local noise only below nearby speech.
+
+    The absolute gate protects consonants; periodic frames protect quiet voiced
+    sounds. Envelope variation keeps breaths out of the adaptive noise floor.
+    """
+    first = max(0, math.ceil(start * rate))
+    last = min(len(samples), math.floor(end * rate))
+    window = max(1, round(rate * 0.04))
+    ceiling = (32768 * 10 ** (-40 / 20)) ** 2
+    adaptive_average = (32768 * 10 ** (-44 / 20)) ** 2
+    blocks: list[tuple[int, int, float, bool]] = []
+    for offset in range(first, last, window):
+        block = samples[offset:min(offset + window, last)]
+        power = sum(value * value for value in block) / len(block)
+        voiced = False
+        if power <= ceiling:
+            # 2 kHz is enough for the 80--500 Hz voice periodicity check.
+            reduced = list(block[::max(1, round(rate / 2000))])
+            mean = sum(reduced) / len(reduced)
+            centered = [value - mean for value in reduced]
+            for lag in range(4, min(26, len(centered) // 2)):
+                left, right = centered[:-lag], centered[lag:]
+                denominator = math.sqrt(sum(x*x for x in left) * sum(x*x for x in right))
+                if denominator and sum(x*y for x, y in zip(left, right)) > 0.8 * denominator:
+                    voiced = True
+                    break
+        blocks.append((offset, offset + len(block), power, power <= ceiling and not voiced))
+    runs: list[tuple[float, float]] = []
+    cursor = 0
+    while cursor < len(blocks):
+        if not blocks[cursor][3]:
+            cursor += 1
+            continue
+        stop = cursor + 1
+        while stop < len(blocks) and blocks[stop][3]:
+            stop += 1
+        lo, hi = blocks[cursor][0], blocks[stop - 1][1]
+        powers = sorted(block[2] for block in blocks[cursor:stop])
+        average = sum(powers) / len(powers)
+        context = []
+        for a, b in ((max(0, lo - round(rate * 0.6)), lo),
+                     (hi, min(len(samples), hi + round(rate * 0.6)))):
+            for offset in range(a, b - window + 1, window):
+                context.append(sum(x*x for x in samples[offset:offset + window]) / window)
+        context.sort()
+        speech_power = context[int((len(context) - 1) * 0.75)] if context else 0.0
+        contrast = speech_power > max(average, 1.0) * 16
+        # A breath's swell is not a steady background. The 6 dB spread also
+        # permits the modest changing room floor found in real recordings.
+        steady = powers[int((len(powers) - 1) * 0.9)] <= max(
+            powers[int((len(powers) - 1) * 0.1)], 1.0
+        ) * 4
+        if ((average <= average_limit and steady and (contrast or not require_speech_context))
+                or average <= adaptive_average and contrast and steady):
+            runs.append((lo / rate, hi / rate))
+        cursor = stop
+    return runs
+
+
 def _derive_pcm_edge_trimmed_words(
     words: list[transcribe.Word], rate: int, samples: array,
     *, protected_word_indices: frozenset[int] = frozenset(),
@@ -991,7 +1054,10 @@ def _derive_pcm_edge_trimmed_words(
             derived.append(word)
             continue
         original_start, original_end = float(word.start), float(word.end)
-        quiet = _quiet_ranges(rate, samples, original_start, original_end, average_limit=average_limit)
+        quiet = _pcm_pause_ranges(
+            rate, samples, original_start, original_end,
+            average_limit=average_limit, require_speech_context=True,
+        )
         # A fully quiet word has no safe speech boundary. Keep it intact.
         if any(
             run[0] <= original_start + 1 / rate
@@ -1092,6 +1158,10 @@ def _internal_word_silence_candidates(
 def _apply_video_use_pacing(plan: Any, words: Any, wav_path: Path) -> dict[str, Any]:
     checked_words = edit_timeline._validate_words(words)
     checked_plan = edit_timeline.validate_edit_plan(plan, checked_words)
+    # Machine ranges are always derived again at the PCM boundary. An incoming
+    # cleanup plan cannot label arbitrary cuts as acoustically confirmed.
+    checked_plan = {key: copy.deepcopy(value) for key, value in checked_plan.items()
+                    if key != "automatic_pause_ranges"}
     threshold = VIDEO_USE_PACING_PROFILE["silence_threshold_seconds"]
     padding = VIDEO_USE_PACING_PROFILE["edge_padding_seconds"]
     rate, samples = _pacing_audio(wav_path)
@@ -1106,7 +1176,7 @@ def _apply_video_use_pacing(plan: Any, words: Any, wav_path: Path) -> dict[str, 
             if any(c["source_start"] < right and c["source_end"] > left
                    for c in checked_plan.get("reviewed_cut_ranges", [])):
                 continue
-            quiet = _quiet_ranges(rate, samples, left + padding, right - padding, average_limit=average_limit)
+            quiet = _pcm_pause_ranges(rate, samples, left + padding, right - padding, average_limit=average_limit)
             eligible = [(a, b) for a, b in quiet if b - a >= threshold]
             if eligible:
                 a, b = max(eligible, key=lambda r: r[1] - r[0])
@@ -1132,6 +1202,33 @@ def _apply_video_use_pacing(plan: Any, words: Any, wav_path: Path) -> dict[str, 
                 split["reason"] += "；按 video-use 节奏切分已确认安静中段"
             segments.append(split)
     paced = {**copy.deepcopy(checked_plan), "segments": segments}
+    automatic = []
+    for segment in segments:
+        if segment["action"] != "keep":
+            continue
+        for index in range(segment["word_start"], segment["word_end"]):
+            word = checked_words[index]
+            if float(word["end"]) - float(word["start"]) < 0.8:
+                continue
+            for a, b in _pcm_pause_ranges(
+                rate, samples, float(word["start"]), float(word["end"]),
+                average_limit=average_limit, require_speech_context=True,
+            ):
+                if (b - a < 0.8
+                        or (a <= float(word["start"]) + 1 / rate
+                            and b >= float(word["end"]) - 1 / rate)
+                        or any(cut["source_start"] < b and cut["source_end"] > a
+                               for cut in paced.get("reviewed_cut_ranges", []))):
+                    continue
+                # Preserve both acoustic transitions, including the word's tail
+                # and the following breath/onset even when Scribe absorbs it.
+                automatic.append({
+                    "source_start": a + 0.12, "source_end": b - 0.12,
+                    "reason": "首剪缩短词内已确认的长停顿，保留两侧发音和换气",
+                    "evidence": "local_pcm_pause_v1",
+                })
+    if automatic:
+        paced["automatic_pause_ranges"] = automatic
     # Across keep boundaries, shorten only already-retained quiet tails/heads.
     # Never count the source gap that the current EDL has already removed.
     keep_segments = [s for s in segments if s["action"] == "keep"]
@@ -1146,10 +1243,10 @@ def _apply_video_use_pacing(plan: Any, words: Any, wav_path: Path) -> dict[str, 
             continue
         tail = min(lo + float(left["breathing_padding"]["after"]), hi)
         head = max(hi - float(right["breathing_padding"]["before"]), lo)
-        runs = _quiet_ranges(rate, samples, lo + padding, tail, average_limit=average_limit)
+        runs = _pcm_pause_ranges(rate, samples, lo + padding, tail, average_limit=average_limit)
         if runs and abs(runs[-1][1] - tail) < 1 / rate and runs[-1][1] - runs[-1][0] > padding * 2:
             left["breathing_padding"]["after"] = min(left["breathing_padding"]["after"], runs[-1][0] + padding - lo)
-        runs = _quiet_ranges(rate, samples, head, hi - padding, average_limit=average_limit)
+        runs = _pcm_pause_ranges(rate, samples, head, hi - padding, average_limit=average_limit)
         if runs and abs(runs[0][0] - head) < 1 / rate and runs[0][1] - runs[0][0] > padding * 2:
             right["breathing_padding"]["before"] = min(right["breathing_padding"]["before"], hi - (runs[0][1] - padding))
     return edit_timeline.validate_edit_plan(paced, checked_words)
@@ -1489,7 +1586,7 @@ def _video_use_intervals(
         if segment["action"] == "delete"
     ] + [
         (float(cut["source_start"]), float(cut["source_end"]))
-        for cut in plan.get("reviewed_cut_ranges", [])
+        for cut in [*plan.get("reviewed_cut_ranges", []), *plan.get("automatic_pause_ranges", [])]
     ]
     for delete_start, delete_end in cuts:
         if delete_start < 0 or delete_end > duration:

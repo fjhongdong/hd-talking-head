@@ -14,6 +14,7 @@ style atom.
 | --- | --- | --- | --- | --- |
 | 古典油画 · 极简视觉隐喻 | `classical-oil-minimal-metaphor` | `styles/classical-oil-minimal-metaphor/META.md` | `styles/classical-oil-minimal-metaphor/STYLE.md` | Purely visual editorial covers translating contemporary ideas into one poetic Old Master oil-painting collage on pure white, without text. |
 | 文学写实油画 | `literary-painterly-realism` | `styles/literary-painterly-realism/META.md` | `styles/literary-painterly-realism/STYLE.md` | Original wordless fine-art covers, natural light and understated oil texture. |
+| 极简一笔画概念插画 | `continuous-line-editorial-illustration` | `styles/continuous-line-editorial-illustration/META.md` | `styles/continuous-line-editorial-illustration/STYLE.md` | One article-specific relationship drawn as a continuous line on white. |
 | 黑白极简概念 | `black-white-minimal-concept` | `styles/black-white-minimal-concept/META.md` | `styles/black-white-minimal-concept/STYLE.md` | Abstract, editorial, philosophical, strategic, restrained covers with strong typography and visual metaphor. |
 | 黑白复古蚀刻版画封面 | `black-white-etching-editorial-cover` | `styles/black-white-etching-editorial-cover/META.md` | `styles/black-white-etching-editorial-cover/STYLE.md` | Monochrome engraving, etching, antique scientific-illustration, surreal editorial, and philosophical covers built around one strong metaphor. |
 | 语义转译极简 | `semantic-minimal-translation` | `styles/semantic-minimal-translation/META.md` | `styles/semantic-minimal-translation/STYLE.md` | One word, short phrase, slogan, or concept that needs a clever minimal visual translation. |
@@ -92,6 +93,7 @@ style atom.
 | `kimi-stlye` | Kimi Style | AI、研究、产品、材料、系统和创意项目的俯视档案桌。 |
 | `classical-oil-minimal-metaphor` | Classical Oil Painting Minimal Metaphor | 纯白留白、彩色古典油画、单一巧妙隐喻的无字概念封面。 |
 | `literary-painterly-realism` | Literary Painterly Realism | 文学随笔、生活经验与沉静的叙事封面。 |
+| `continuous-line-editorial-illustration` | Continuous Line Editorial Illustration | 用连续线条表现一个关系、转化或双关。 |
 | `minimal-light-tech` | Minimal Light Tech | 轻科技、工具、产品和教程的纯白留白与渐变锚点。 |
 | `minimal-visual-metaphor` | Minimal Visual Metaphor | 商业科技、AI、产品、组织、工作流和系统变化。 |
 | `minimal-visual-metaphor-text-free` | Minimal Visual Metaphor (Text-Free) | 明亮的暖白纸底与自然柔光。让低饱和浅绿主要显在玻璃切边和叠层，保留透过玻璃可见的物体；用石墨灰的细线、小面积哑光金属和柔和接触阴影表现尺度与材质。 |
@@ -133,3 +135,20 @@ These reusable style atoms exist in `styles/`, but are not part of the default `
 - For events, sports, launches, city-scale topics, or covers needing maximum first-glance impact, prefer `彩色新构成主义巨构海报`.
 
 - For text-free philosophical, cultural, or contemporary-idea covers with classical oil-painting cutouts and one poetic relationship, prefer `古典油画 · 极简视觉隐喻`.
+
+## 纯图封面 / Text-free covers
+
+| 风格 | Style ID | 纯图调用方式 |
+| --- | --- | --- |
+| 古典油画 · 极简视觉隐喻 | `classical-oil-minimal-metaphor` | 风格默认无字 |
+| 文学写实油画 | `literary-painterly-realism` | 风格默认无字 |
+| 极简一笔画概念插画 | `continuous-line-editorial-illustration` | 默认无字。指定无字时也省略构成轮廓的字母。 |
+| 法式极简墨线海报 · 纯图版 | `french-minimal-ink-poster-text-free` | 独立纯图版 |
+| Anthropic Research 风格 · 纯图版 | `anthropic-research-style-text-free` | 独立纯图版 |
+| 极简视觉隐喻风 · 纯图版 | `minimal-visual-metaphor-text-free` | 独立纯图版 |
+| 复古油墨点阵隐喻 · 纯图版 | `retro-ink-dot-matrix-metaphor-text-free` | 独立纯图版 |
+| 黑白复古蚀刻版画封面 | `black-white-etching-editorial-cover` | 输出模式＝纯图 |
+| 极简轻科技 | `minimal-light-tech` | 画面文字＝无文字 |
+| 立体纸雕概念海报 | `layered-paper-cut-concept-poster` | 文字模式＝无文字 |
+| 纸面击凸压凹封面 | `paper-emboss-deboss-cover` | 文字模式＝无文字 |
+| 科研期刊概念 | `research-journal-concept` | 文字需求＝不要文字 |

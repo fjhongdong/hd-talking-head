@@ -1,4 +1,4 @@
-"""Fill Riso's public DATA slots; call its unchanged project/render/QA tools."""
+"""Fill Riso DATA; author the number group in its Job copy, keeping native engines."""
 from __future__ import annotations
 
 import argparse
@@ -51,6 +51,60 @@ MIN_SECONDS = {"title": 3, "number": 4, "compare": 4.5, "converge": 5,
                "quote": 5, "versus": 6.5}
 
 
+# Only the Job composition changes. Native typography, Riso/GSAP and renderer stay intact.
+NUMBER_COMPOSITION = r"""
+Riso.setup(DATA);
+Riso.comp({ duration: DATA.duration, seed: 11 }, C => {
+  const num = document.getElementById('num');
+  const unit = document.getElementById('unit');
+  const say = document.getElementById('say');
+  const mark = document.getElementById('mark');
+  const stage = document.getElementById('stage');
+  const group = document.createElement('div');
+  group.id = 'number-group';
+  stage.insertBefore(group, num);
+  group.append(num, unit);
+  Object.assign(group.style, { left: '0px', top: '0px', overflow: 'visible' });
+  for (const el of [num, unit]) {
+    Object.assign(el.style, { position: 'absolute', left: '0px', right: 'auto',
+      top: '0px', width: 'max-content', letterSpacing: '0px', overflow: 'visible' });
+  }
+  num.textContent = DATA.prefix + (DATA.comma ? DATA.number.toLocaleString('en-US') : DATA.number) + DATA.suffix;
+  unit.textContent = DATA.unit;
+
+  // Measure the complete final glyphs before animation; line boxes cut Oswald's ink.
+  const zone = Riso.ZONE;
+  const width = zone.rail.x - zone.left - 32;
+  num.style.fontSize = '640px';
+  let n = Riso.inkBox(num);
+  const scale = Math.min(1, width / (n.right - n.left), 500 / (n.bottom - n.top));
+  num.style.fontSize = 640 * scale + 'px';
+  n = Riso.inkBox(num);
+  Riso.fit(unit, { width, max: 132, min: 88 });
+  const u = Riso.inkBox(unit);
+  const nw = n.right - n.left, nh = n.bottom - n.top;
+  const uw = u.right - u.left, uh = u.bottom - u.top;
+  const gap = Math.max(12, nh * .035), pad = 12;
+  const w = Math.max(nw, uw), h = nh + gap + uh;
+  Object.assign(num.style, { left: pad + w - nw - n.left + 'px', top: pad - n.top + 'px' });
+  Object.assign(unit.style, { left: pad + w - uw - u.left + 'px', top: pad + nh + gap - u.top + 'px' });
+  Object.assign(group.style, { left: zone.left + 16 + (width - w) / 2 - pad + 'px',
+    top: '288px', width: w + pad * 2 + 'px', height: h + pad * 2 + 'px',
+    transformOrigin: '50% 50%' });
+
+  Riso.text(say, DATA.say);
+  Riso.fit(say, { width, max: 112, min: 72 });
+  Object.assign(say.style, { left: zone.left + 16 + 'px', top: 300 + h + 68 + 'px' });
+  const hasMark = Riso.markUnder(mark, say, { pad: 10 });
+
+  C.camera().boil().floor('#floor');
+  C.roll('.mast', 0, { dur: .5 });
+  // Stamp the entire measured group from inside its bounds; no glyph mask or counter.
+  const land = C.stamp(group, .05, { from: .94, rot: 0, dur: .42, shake: 0 });
+  const said = C.rise(say, land + .55);
+  if (hasMark) C.bar(mark, said + .12, { dur: .5 });
+});
+"""
 
 
 def exact(value, keys, label):
@@ -511,18 +565,25 @@ def render(args):
                 shim.write_text(f'#!/bin/sh\nexec "$RISO_CHROME_PYTHON" "$RISO_CHROME_RELAY" --guard-tool {tool} "$@"\n')
                 shim.chmod(0o700)
                 environment[variable] = runtime[tool]
-            # Upstream explicitly permits replacing only DATA in a project copy.
+            # Use the native project copy; only number gets our measured-group composition.
             prepare = r"""
 import {createProject, addTemplate} from './scripts/lib/project.mjs';
 import {readFileSync, writeFileSync} from 'node:fs';
 const [dir, template, id, input] = process.argv.slice(1);
 createProject(dir); const file = addTemplate(dir, template, id);
-const html = readFileSync(file, 'utf8');
+let html = readFileSync(file, 'utf8');
 const expression = /const DATA = \{[\s\S]*?\n\};/g;
 if ([...html.matchAll(expression)].length !== 1) throw Error('Native DATA boundary changed');
 const data = JSON.parse(readFileSync(input, 'utf8'));
-writeFileSync(file, html.replace(expression, () => 'const DATA = ' + JSON.stringify(data) + ';'));
+html = html.replace(expression, () => 'const DATA = ' + JSON.stringify(data) + ';');
+if (template === 'number') {
+  const scene = /Riso\.setup\(DATA\);[\s\S]*?(?=<\/script>)/g;
+  if ([...html.matchAll(scene)].length !== 1) throw Error('Native number composition boundary changed');
+  html = html.replace(scene, () => __NUMBER_COMPOSITION__);
+}
+writeFileSync(file, html);
 """
+            prepare = prepare.replace("__NUMBER_COMPOSITION__", json.dumps(NUMBER_COMPOSITION, ensure_ascii=False))
             data_file = work / "data.json"
             data_file.write_text(json.dumps(b["data"], ensure_ascii=False), encoding="utf-8")
             # The module import is resolved against the unmodified source, not cwd.

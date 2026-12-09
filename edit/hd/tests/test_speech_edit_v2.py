@@ -5,6 +5,7 @@ import copy
 import json
 import math
 import os
+import random
 import stat
 import tempfile
 import subprocess
@@ -831,6 +832,88 @@ class FormalSpeechCleanupTests(unittest.TestCase):
             plan, words, self.job.job_dir / "05-speech-cleanup/speech-16k.wav"
         )
         self.assertEqual(len(audible["segments"]), 1)
+
+    def test_first_pass_cuts_embedded_pause_and_maps_the_complete_word_once(self) -> None:
+        from edit.hd.tools import subtitles
+        rate = 16000
+        words = [{"text": "你好", "start": 0.1, "end": 1.8},
+                 {"text": "后", "start": 1.82, "end": 2.0}]
+        plan = copy.deepcopy(self.plan)
+        plan["segments"][0].update(word_end=2, source_end=2.0,
+                                    original_sentence="你好后", cleaned_sentence="你好后")
+        wav = self.root / "embedded-pause.wav"
+        with wave.open(str(wav), "wb") as audio:
+            audio.setnchannels(1); audio.setsampwidth(2); audio.setframerate(rate)
+            audio.writeframes(array("h", (
+                int(6000 * math.sin(2 * math.pi * 220 * index / rate))
+                if index < 0.4 * rate or index >= 1.4 * rate else 0
+                for index in range(2 * rate)
+            )).tobytes())
+        original = copy.deepcopy(words)
+        paced = speech_edit_v2._apply_video_use_pacing(plan, words, wav)
+        self.assertEqual(words, original)
+        self.assertNotIn("reviewed_cut_ranges", paced)
+        cut = paced["automatic_pause_ranges"][0]
+        self.assertGreaterEqual(cut["source_start"], 0.52)
+        self.assertLessEqual(cut["source_end"], 1.28)
+        self.assertGreater(cut["source_end"] - cut["source_start"], 0.6)
+        intervals = speech_edit_v2._video_use_intervals(paced, 2.0)
+        timeline, duration = speech_edit_v2._frame_aligned_timeline(intervals, fps=24)
+        mapped = subtitles._map_words(words, {"segments": timeline})
+        self.assertEqual([word["text"] for word in mapped], ["你好", "后"])
+        self.assertGreater(mapped[0]["end"], timeline[0]["timeline_end"] + 0.2)
+        self.assertLessEqual(mapped[-1]["end"], duration)
+        proposal = edit_timeline.build_cleanup_proposal("你好后", words, paced, media_duration=2.0)
+        self.assertEqual(proposal["diff_summary"]["automatic_pause_ranges"], paced["automatic_pause_ranges"])
+        self.assertLess(proposal["estimated_duration"]["seconds"], 1.4)
+        self.assertEqual(speech_edit_v2._apply_video_use_pacing(paced, words, wav), paced)
+        tampered = copy.deepcopy(paced)
+        tampered["automatic_pause_ranges"][0].update(source_start=0.2, source_end=1.7)
+        self.assertEqual(speech_edit_v2._apply_video_use_pacing(tampered, words, wav), paced)
+        tampered["automatic_pause_ranges"][0].update(source_start=0.1, source_end=2.0)
+        with self.assertRaises(edit_timeline.EditTimelineError):
+            edit_timeline.validate_edit_plan(tampered, words)
+
+    def test_first_pass_distinguishes_steady_noise_from_soft_voice_and_breaths(self) -> None:
+        rate = 16000
+        words = [{"text": "先", "start": 0.1, "end": 0.4},
+                 {"text": "后", "start": 1.8, "end": 2.2}]
+        plan = copy.deepcopy(self.plan)
+        plan["segments"][0].update(word_end=2, source_end=2.2,
+                                    original_sentence="先后", cleaned_sentence="先后")
+        for kind in ("noise", "voice", "breath"):
+            randomizer = random.Random(51)
+            samples = array("h")
+            for index in range(round(2.3 * rate)):
+                if 0.4 * rate <= index < 1.8 * rate:
+                    position = (index / rate - 0.4) / 1.4
+                    if kind == "voice":
+                        value = 120 * math.sin(2 * math.pi * 220 * index / rate)
+                    else:
+                        amplitude = 320 if kind == "noise" else 100 * math.sin(math.pi * position)
+                        value = randomizer.uniform(-amplitude, amplitude)
+                else:
+                    value = 6000 * math.sin(2 * math.pi * 220 * index / rate)
+                samples.append(round(value))
+            wav = self.root / f"local-{kind}.wav"
+            with wave.open(str(wav), "wb") as audio:
+                audio.setnchannels(1); audio.setsampwidth(2); audio.setframerate(rate)
+                audio.writeframes(samples.tobytes())
+            with self.subTest(kind=kind):
+                paced = speech_edit_v2._apply_video_use_pacing(plan, words, wav)
+                if kind == "noise":
+                    self.assertEqual(len(paced["segments"]), 2)
+                    self.assertLess(sum(b-a for a, b in speech_edit_v2._video_use_intervals(paced, 2.3)), 1.4)
+                else:
+                    self.assertEqual(paced, plan)
+                    # Transcription's earlier edge derivation must not hide the
+                    # same quiet voice or breath before the pacing pass sees it.
+                    token = speech_edit_v2.transcribe.Word("原话", 0.1, 1.8)
+                    derived, adjustments = speech_edit_v2._derive_pcm_edge_trimmed_words(
+                        [token], rate, samples,
+                    )
+                    self.assertEqual(derived, [token])
+                    self.assertEqual(adjustments, [])
 
     def test_pcm_edge_silence_is_trimmed_without_changing_word_identity(self) -> None:
         rate = 16000

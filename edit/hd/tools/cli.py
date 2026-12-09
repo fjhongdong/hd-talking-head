@@ -117,19 +117,23 @@ def _revise(args: argparse.Namespace) -> dict[str, Any]:
     job = load_job(Path(args.job))
     scope = tuple(args.artifact_scope)
     if args.shot:
-        from . import visual_confirmation
+        from . import storyboard, visual_confirmation
 
         if scope:
             raise WorkflowError("use either storyboard shot numbers or artifact scope")
         plan = visual_confirmation.load_approved_storyboard(job)
         if plan is None:
             raise WorkflowError("the current Job has no approved storyboard")
-        shots = {row["shot_id"]: row for row in plan["rows"]}
+        rows = ([plan["opening"]] if plan["opening"]["duration_frames"] else []) + plan["rows"]
+        shots = {row["shot_id"]: row for row in rows}
         scenes = []
         for key in args.shot:
-            row = shots.get(key)
-            if row is None and key.isdecimal():
-                row = next((r for r in plan["rows"] if r.get("number") == int(key)), None)
+            if plan.get("shot_numbering") == storyboard.SHOT_NUMBERING and key.isdecimal():
+                row = next((r for r in rows if r.get("number") == int(key)), None)
+            else:
+                row = shots.get(key)
+                if row is None and key.isdecimal():
+                    row = next((r for r in rows if r.get("number") == int(key)), None)
             if row is None:
                 raise WorkflowError(f"unknown storyboard shot {key}")
             if row.get("segment_id") is not None:

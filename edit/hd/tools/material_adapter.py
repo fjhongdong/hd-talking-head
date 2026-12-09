@@ -118,8 +118,24 @@ def create_artifact_probe(*, ffprobe_executable):
                 or any(float(item.get('rotation', 0)) for item in stream.get('side_data_list', []))
                 or float(stream.get('tags', {}).get('rotate', 0))):
             raise ValueError('Visual artifact must use square pixels without rotation')
+        duration = float(stream['duration'])
+        frame_duration = float(frames / fps)
+        if container == 'mp4' and 1e-6 < abs(duration - frame_duration) <= 0.001:
+            # MP4 edit lists can round the stream end to a whole millisecond.
+            # Use the measured presentation clock when every packet confirms it.
+            result = subprocess.run(
+                [str(ffprobe), '-v', 'error', '-select_streams', 'v:0',
+                 '-show_entries', 'packet=pts,duration', '-of', 'json', str(path)],
+                capture_output=True, text=True, check=True, timeout=30, pass_fds=_fds(path),
+            )
+            packets = json.loads(result.stdout)['packets']
+            ticks = 1 / (fps * Fraction(stream['time_base']))
+            if (ticks.denominator == 1 and len(packets) == frames
+                    and all(int(packet['duration']) == ticks for packet in packets)
+                    and sorted(int(packet['pts']) for packet in packets) == list(range(0, frames * int(ticks), int(ticks)))):
+                duration = frame_duration
         return {'media_type': 'video', 'container': container, 'codec': codec,
                 'pixel_format': pixel, 'alpha': alpha, 'width': stream['width'], 'height': stream['height'],
-                'fps': float(fps), 'frame_count': frames, 'duration': float(stream['duration'])}
+                'fps': float(fps), 'frame_count': frames, 'duration': duration}
 
     return ArtifactProbe('direct-and-native-media', sha256_file(Path(__file__)) + ':' + sha256_file(ffprobe), probe)

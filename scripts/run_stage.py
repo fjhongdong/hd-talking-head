@@ -258,6 +258,10 @@ def run_storyboard(job_dir: Path, project: Path, source: object, reviewed_visual
             'argument': '--storyboard',
             'reference': 'references/storyboard-contract.md',
             'required': 'Submit one full-film storyboard with one cleaned spoken sentence per body shot.',
+            'next': ('先按全片安排有独立含义的贴片、真人口播的身后大字和整屏 B-roll。'
+                     '在开场、转折、证据、结果和收尾找有画面价值的时窗。'
+                     '逐镜写清主体、动作、必要近景和结果，再选原生渠道。'
+                     '用现有 overlay、rear_keywords 和 dialogue_bubbles 记录具体内容与词钟。'),
         }])
     if type(compile_only) is not bool:
         raise ValueError('storyboard_compile_only must be a boolean')
@@ -546,7 +550,15 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
     frozen_treatment = confirmation._read(confirmation._exact(job.job_dir, inputs['treatment']))
     handoffs = confirmation._semantic_handoffs(frozen_treatment, authorized['payload']['source'])
     segments_by_id = {segment['segment_id']: segment for segment in draft['segments']}
+    storyboard = (confirmation.load_approved_storyboard(job, authorization=authorized)
+                  if 'storyboard' in inputs else None)
+    dialogue_by_scene = {}
+    for row in storyboard['rows'] if storyboard is not None else ():
+        if cues := row.get('dialogue_bubbles'):
+            dialogue_by_scene.setdefault(row['segment_id'], []).extend(cues)
     for (sid, cid), handoff in handoffs.items():
+        if sid in dialogue_by_scene:
+            handoff['parent_dialogue'] = dialogue_by_scene[sid]
         segment = segments_by_id[sid]
         strategy = segment['visual_strategy']
         if strategy['composition']['family'] == 'aroll_with_overlay':
@@ -638,6 +650,11 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
         'and the destination opening in the same device. For a missed object, show what blocks the actor\'s '
         'view, finish the actor\'s pass, then move the camera to reveal the object. Keep the obstruction fixed '
         'in the scene and move its foreground projection with the same camera as the background. '
+        'Show the result in the same object the viewer just saw being acted on. In a short opening or bridge, '
+        'use one unmistakable action on the subject and show its visible effect or the recipient’s reaction. '
+        'For a pointed diagram, match-cut to the fingertip and the exact spot; show the before and after at that scale. '
+        'Keep planned parent_dialogue out of the generated artwork and reserve its screen-space placement through any close-up. '
+        'For a large figure, measure the numeric value, suffix and unit as one group and animate that group without masking glyphs. '
         'Hold the relevant objects and result together. When copying, show the original and the copy reaching its destination. '
         'When comparing, give the deciding detail on both sides enough space. Keep a recurring person or prop '
         'recognizable across adjacent rows and use a consistent subject-appropriate palette, material and lighting. '
@@ -738,6 +755,9 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
             candidate.update(_visual_layout_requirements(segments_by_id[key[0]]))
             if (scene_action := handoffs[key].get('scene_action')) is not None:
                 candidate['scene_action'] = scene_action
+            if dialogue := handoffs[key].get('parent_dialogue'):
+                candidate['parent_dialogue'] = dialogue
+                candidate['next'] += ' 给 parent_dialogue 中的母片气泡留位置，生图关键帧不画气泡，近景继续避开该区域。'
             candidate['next'] += (' 用同一组主体、取景、portrait_design 和实际字幕、小窗预留区构图首尾帧。'
                                   '若有 scene_action，以它的初态、动作和局部落点帧安排画面。'
                                   '关键文字落在对应物件的可见面，按口播在落定画面显示为实色并留出停留。'

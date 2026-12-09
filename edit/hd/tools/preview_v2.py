@@ -28,6 +28,7 @@ from . import (
     segment_render,
     startup,
     state,
+    storyboard as storyboard_contract,
     storyboard_overlay_render,
     storyboard_transitions,
     talkcraft_subtitles,
@@ -71,7 +72,7 @@ _ARTIFACT_KEYS = set(broll_component_executor.ComponentArtifact.__dataclass_fiel
 _PREVIEW_JOURNAL = ".11-preview.publication.json"
 
 
-def _number_atlas(numbers) -> Image.Image:
+def _number_atlas(numbers, *, min_digits=1) -> Image.Image:
     """Build the same numbered badges for rendering and reuse validation."""
     numbers = list(numbers)
     if not numbers:
@@ -83,7 +84,7 @@ def _number_atlas(numbers) -> Image.Image:
         top = index * 44
         draw.rounded_rectangle((0, top, 63, top + 43), radius=7,
                                fill=(247, 239, 220, 255), outline=(55, 45, 35, 255))
-        label = str(number)
+        label = str(number).zfill(min_digits)
         box = draw.textbbox((0, 0), label, font=font)
         if box[2] - box[0] > 56:
             raise PreviewV2Error("number badge label does not fit")
@@ -92,8 +93,8 @@ def _number_atlas(numbers) -> Image.Image:
     return image
 
 
-def _write_number_atlas(path: Path, numbers) -> Path:
-    _number_atlas(numbers).save(path, format="PNG", optimize=True)
+def _write_number_atlas(path: Path, numbers, *, min_digits=1) -> Path:
+    _number_atlas(numbers, min_digits=min_digits).save(path, format="PNG", optimize=True)
     return path
 
 def _number_badge_slots(rows):
@@ -1145,7 +1146,7 @@ def _with_number_overlay(command, number_overlay, opening):
     streams = "".join(f"[badge_source{i}]" for i in range(len(rows)))
     filters += f";[{atlas_index}:v]format=rgba,split={len(rows)}{streams};"
     current = "number_base"
-    offset = 0 if opening is None else opening["body_offset_frames"]
+    offset = 0 if opening is None or number_overlay.get("clock") == "final" else opening["body_offset_frames"]
     for i, row in enumerate(rows):
         start, end = row["start_frame"] + offset, row["end_frame"] + offset
         y = f"H-h-24-{row.get('slot', 0)}*(h+8)"
@@ -1159,12 +1160,28 @@ def _with_number_overlay(command, number_overlay, opening):
     return command
 
 
+
+def _storyboard_bubbles(job_dir: Path, storyboard: Mapping) -> list[dict]:
+    from scripts.prepare_broll_bubble import prepare_cue
+
+    scene_starts, bubbles = {}, []
+    for row in storyboard["rows"]:
+        scene_id = row["segment_id"]
+        first_frame = scene_starts.setdefault(scene_id, row["start_frame"])
+        for cue in row.get("dialogue_bubbles", []):
+            bubbles.append(prepare_cue(
+                job_dir, scene_id, cue["text"], cue["start_frame"] - first_frame,
+                cue["end_frame"] - first_frame, cue["x"], cue["y"],
+                style=cue["style"], tail_x=cue["tail_x"],
+            ))
+    return bubbles
+
+
 def _broll_bubble_inputs(job, visual_plan_payload, bubbles):
     if not isinstance(bubbles, list) or not bubbles:
         raise PreviewV2Error("B-roll bubbles need a non-empty cue list")
     segments = {item["segment_id"]: item for item in visual_plan_payload["segments"]
                 if item["shot_recipe"]["mode"] != "none"}
-    seen = set()
     inputs = []
     for cue in bubbles:
         if not isinstance(cue, dict) or set(cue) != {
@@ -1172,9 +1189,8 @@ def _broll_bubble_inputs(job, visual_plan_payload, bubbles):
         }:
             raise PreviewV2Error("Invalid B-roll bubble cue")
         sid = cue["segment_id"]
-        if not isinstance(sid, str) or sid not in segments or sid in seen:
+        if not isinstance(sid, str) or sid not in segments:
             raise PreviewV2Error("A B-roll bubble must identify one approved scene")
-        seen.add(sid)
         segment = segments[sid]
         scene_start = round(segment["start"] * 24)
         scene_end = round(segment["end"] * 24)
@@ -1193,6 +1209,9 @@ def _broll_bubble_inputs(job, visual_plan_payload, bubbles):
                     x + artwork.width > 1080 or y + artwork.height + 10 > 1920):
                 raise PreviewV2Error("B-roll bubble must be an RGBA PNG inside the portrait frame")
         inputs.append((path, scene_start + first, scene_start + last, x, y))
+    inputs.sort(key=lambda item: item[1])
+    if any(previous[2] > following[1] for previous, following in zip(inputs, inputs[1:])):
+        raise PreviewV2Error("B-roll dialogue cues must take turns on the same screen")
     return inputs
 
 
@@ -1432,6 +1451,7 @@ def _validate_published_preview_inventory(
         expected.update(f"11-preview/{name}" for name in preview_music.ATTACHMENTS)
     storyboard = visual_confirmation.load_approved_storyboard(job)
     rows = visual_confirmation.approved_storyboard_numbered_rows(job, storyboard=storyboard)
+    full_film_numbers = storyboard is not None and storyboard.get("shot_numbering") == storyboard_contract.SHOT_NUMBERING
     has_badges = bool(rows)
     if report.get("number_badges", False) is not has_badges:
         raise PreviewV2Error("number badge presence differs from the approved complete list")
@@ -1440,7 +1460,7 @@ def _validate_published_preview_inventory(
         atlas = _published_preview(job, "11-preview/number-badges.png")
         if report.get("number_badge_atlas_sha256") != contract_artifacts.sha256_file(atlas):
             raise PreviewV2Error("number badge atlas changed")
-        canonical = _number_atlas(row["number"] for row in rows)
+        canonical = _number_atlas((row["number"] for row in rows), min_digits=2 if full_film_numbers else 1)
         with Image.open(atlas) as actual:
             if (actual.mode != canonical.mode or actual.size != canonical.size
                     or actual.tobytes() != canonical.tobytes()):
@@ -1484,16 +1504,18 @@ def _validate_published_preview_inventory(
                 != storyboard["opening"]["duration_frames"]):
             raise PreviewV2Error("preview differs from the approved storyboard")
     if has_badges:
-        offset = 0 if opening is None else opening["body_offset_frames"]
+        offset = 0 if opening is None or full_film_numbers else opening["body_offset_frames"]
         layout = report.get("number_badge_layout")
-        if layout not in (None, "stacked-v1"):
+        if full_film_numbers != (layout == storyboard_contract.SHOT_NUMBERING):
+            raise PreviewV2Error("number badge layout differs from the approved storyboard")
+        if layout not in (None, "stacked-v1", storyboard_contract.SHOT_NUMBERING):
             raise PreviewV2Error("unknown number badge layout")
-        if layout != "stacked-v1" and (
+        if layout is None and (
             startup.is_skill_job(job)
             or "numbering" in visual_confirmation.validate_visual_authorization(job)["source"]
         ):
             raise PreviewV2Error("current proposal requires stacked number badges")
-        slots = _number_badge_slots(rows) if layout == "stacked-v1" else None
+        slots = _number_badge_slots(rows) if layout is not None else None
         expected_schedule = [
             {"number": row["number"], "row_id": row["row_id"],
              "start_frame": round(float(row["start"]) * 24) + offset,
@@ -1907,6 +1929,11 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
         if keyword_style is not None and keyword_style != storyboard["keyword_style"]:
             raise PreviewV2Error("keyword style differs from the approved storyboard")
         keyword_style = storyboard["keyword_style"]
+        planned_bubbles = _storyboard_bubbles(job.job_dir, storyboard)
+        if planned_bubbles:
+            if broll_bubbles is not None and not isinstance(broll_bubbles, list):
+                raise PreviewV2Error("B-roll bubbles must be a cue list")
+            broll_bubbles = planned_bubbles + (broll_bubbles or [])
     if keyword_style is not None and keyword_style not in ("plain", "felt"):
         raise PreviewV2Error("keyword_style must be plain or felt")
     _recover_preview_publication(job)
@@ -2031,15 +2058,18 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
     try:
         output = stage / "review.mp4"
         numbered_rows = visual_confirmation.approved_storyboard_numbered_rows(job, storyboard=storyboard)
+        full_film_numbers = storyboard is not None and storyboard.get("shot_numbering") == storyboard_contract.SHOT_NUMBERING
         number_overlay = None
         if numbered_rows:
             atlas = _write_number_atlas(stage / "number-badges.png",
-                                        [row["number"] for row in numbered_rows])
+                                        [row["number"] for row in numbered_rows],
+                                        min_digits=2 if full_film_numbers else 1)
             # Assign one stable bottom-up slot to each simultaneously visible
             # row. Half-open [start,end) windows make touching windows share a slot.
             slots = _number_badge_slots(numbered_rows)
             number_overlay = {
                 "atlas": atlas,
+                "clock": "final" if full_film_numbers else "body",
                 "rows": [
                     {**row, "start_frame": round(float(row["start"]) * 24),
                      "end_frame": round(float(row["end"]) * 24), "slot": slots[row["row_id"]]}
@@ -2135,12 +2165,12 @@ def _prepare_preview_v2_locked(job: state.JobState, *, opening: object = None, m
             **({"keyword_style": keyword_style} if keyword_style == "felt" else {}),
             "number_badges": bool(number_overlay),
             **({
-                "number_badge_layout": "stacked-v1",
+                "number_badge_layout": storyboard_contract.SHOT_NUMBERING if full_film_numbers else "stacked-v1",
                 "number_badge_atlas_sha256": contract_artifacts.sha256_file(number_overlay["atlas"]),
                 "number_badge_schedule": [
                     {"number": row["number"], "row_id": row["row_id"],
-                     "start_frame": row["start_frame"] + (0 if opening_plan is None else opening_plan["body_offset_frames"]),
-                     "end_frame": row["end_frame"] + (0 if opening_plan is None else opening_plan["body_offset_frames"]),
+                     "start_frame": row["start_frame"] + (0 if opening_plan is None or full_film_numbers else opening_plan["body_offset_frames"]),
+                     "end_frame": row["end_frame"] + (0 if opening_plan is None or full_film_numbers else opening_plan["body_offset_frames"]),
                      "slot": row["slot"]}
                     for row in number_overlay["rows"]
                 ],

@@ -1839,9 +1839,10 @@ def validate_edit_plan(plan: Any, words: Any) -> dict[str, Any]:
     checked_words = _validate_words(words)
     if type(plan) is not dict or type(plan.get("version")) is not int:
         raise EditTimelineError("invalid edit plan")
-    if plan["version"] == 1 and set(plan) == {"version", "segments"}:
+    keys = set(plan) - {"automatic_pause_ranges"}
+    if plan["version"] == 1 and keys == {"version", "segments"}:
         reviewed_cut_ranges: list[dict[str, Any]] = []
-    elif plan["version"] == 2 and set(plan) == {
+    elif plan["version"] == 2 and keys == {
         "version", "segments", "reviewed_cut_ranges",
     }:
         reviewed_cut_ranges = plan["reviewed_cut_ranges"]
@@ -1865,6 +1866,22 @@ def validate_edit_plan(plan: Any, words: Any) -> dict[str, Any]:
             previous_end = end
     else:
         raise EditTimelineError("invalid edit plan")
+    if "automatic_pause_ranges" in plan:
+        automatic = plan["automatic_pause_ranges"]
+        if type(automatic) is not list or not automatic:
+            raise EditTimelineError("invalid edit plan")
+        previous_end = 0.0
+        for cut in automatic:
+            if type(cut) is not dict or set(cut) != {
+                "source_start", "source_end", "reason", "evidence",
+            }:
+                raise EditTimelineError("invalid edit plan")
+            start, end = _finite_number(cut["source_start"]), _finite_number(cut["source_end"])
+            if (start < previous_end or end <= start
+                    or type(cut["reason"]) is not str or not cut["reason"].strip()
+                    or cut["evidence"] != "local_pcm_pause_v1"):
+                raise EditTimelineError("invalid edit plan")
+            previous_end = end
     segments = plan["segments"]
     if type(segments) is not list or not segments:
         raise EditTimelineError("invalid edit plan")
@@ -1909,6 +1926,17 @@ def validate_edit_plan(plan: Any, words: Any) -> dict[str, Any]:
         expected_word = word_end
     if expected_word != len(checked_words):
         raise EditTimelineError("invalid edit plan")
+    for cut in plan.get("automatic_pause_ranges", []):
+        if not any(
+            float(word["start"]) < cut["source_start"] < cut["source_end"] < float(word["end"])
+            for segment in segments if segment["action"] == "keep"
+            for word in checked_words[segment["word_start"]:segment["word_end"]]
+        ) or any(
+            reviewed["source_start"] < cut["source_end"]
+            and reviewed["source_end"] > cut["source_start"]
+            for reviewed in reviewed_cut_ranges
+        ):
+            raise EditTimelineError("invalid edit plan")
     return plan
 
 
@@ -2051,8 +2079,8 @@ def _timeline_intervals(
     duration = _finite_number(media_duration)
     if duration <= 0:
         raise EditTimelineError("invalid cleanup source")
-    reviewed_cut_ranges = plan.get("reviewed_cut_ranges", [])
-    if not any(segment["action"] == "delete" for segment in plan["segments"]) and not reviewed_cut_ranges:
+    cut_ranges = [*plan.get("reviewed_cut_ranges", []), *plan.get("automatic_pause_ranges", [])]
+    if not any(segment["action"] == "delete" for segment in plan["segments"]) and not cut_ranges:
         return [(0.0, duration)]
     intervals: list[tuple[float, float]] = []
     for index, segment in enumerate(plan["segments"]):
@@ -2078,7 +2106,7 @@ def _timeline_intervals(
         if segment["action"] == "delete"
     ] + [
         (float(cut["source_start"]), float(cut["source_end"]))
-        for cut in reviewed_cut_ranges
+        for cut in cut_ranges
     ]
     for delete_start, delete_end in cuts:
         if delete_start < 0 or delete_end > duration:
@@ -2141,6 +2169,8 @@ def build_cleanup_proposal(
                 )}
                 if checked_plan["version"] == 2 else {}
             ),
+            **({"automatic_pause_ranges": copy.deepcopy(checked_plan["automatic_pause_ranges"])}
+               if "automatic_pause_ranges" in checked_plan else {}),
         },
         "cleanup_proposal": checked_plan,
         "estimated_duration": {
@@ -2557,7 +2587,7 @@ def _correction_audit_runs(summary: Any) -> list[dict[str, Any]]:
         "version", "original_script", "cleaned_script",
         "deleted_words", "deleted_word_count",
     }
-    optional_keys = {"transcript_corrections", "risk_assessment", "reviewed_cut_ranges"}
+    optional_keys = {"transcript_corrections", "risk_assessment", "reviewed_cut_ranges", "automatic_pause_ranges"}
     if (
         type(summary) is not dict
         or not base_keys.issubset(summary)
@@ -2779,6 +2809,11 @@ def generate_corrected_cleanup_proposal(
         if "reviewed_cut_ranges" in old_summary and (
             _json_bytes(old_summary["reviewed_cut_ranges"])
             != _json_bytes(old_plan.get("reviewed_cut_ranges"))
+        ):
+            raise _fail()
+        if "automatic_pause_ranges" in old_summary and (
+            _json_bytes(old_summary["automatic_pause_ranges"])
+            != _json_bytes(old_plan.get("automatic_pause_ranges"))
         ):
             raise _fail()
         proposal = build_cleanup_proposal(

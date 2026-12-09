@@ -33,9 +33,11 @@ When the selected style metadata declares `text_policy: none`, its no-text rule 
 
 Accept `古典油画 · 极简视觉隐喻`, `Classical Oil Painting Minimal Metaphor`, its style ID, or a complete matching classical-oil-painting/pure-white/text-free metaphor brief as explicit selection. Read its `META.md` and `STYLE.md`. For this explicitly selected style only, if neither platform nor ratio is supplied, use its default requested ratio `5:2` without a platform question, then apply the existing ratio-resolution/disclosure rules. Explicit platform, ratio, or dimensions take precedence. Article-only input without a selected style keeps the usual confirmation gate.
 
-Resolve a named style plus 纯图版, 无字版, image-only, or text-free to its catalogued `-text-free` variant when available. The unsuffixed style name keeps its original treatment. Follow the selected variant’s own visual composition and omit every typography field.
+For a request for 纯图, 纯图版, 无字, 无文字, image-only or text-free, consult the text-free cover index in `references/style-catalog.md`. List all indexed entries when asked for the full selection. For a named style, use its wordless default, its dedicated variant, or its documented native no-text setting as listed. In all three cases the article title guides composition only. Omit visible typography and generic title requirements from the compiled prompt. Keep each style’s usual text behavior for requests that do not select a wordless output.
 
 For `literary-painterly-realism` (文学写实油画), use its META.md and STYLE.md, choose the format autonomously when unspecified, and generate the original wordless cover directly once an article or title is available. Do not display the prompt or analysis.
+
+For `continuous-line-editorial-illustration` (极简一笔画概念插画), read its META.md and STYLE.md. Use the article, abstract or title to design one original continuous-line metaphor. When explicitly selected, choose the aspect ratio from the drawing if no platform or dimensions are given. Skip generic title and typography requirements. Allow lettering only when its strokes form part of the illustration, and omit even that for explicitly wordless requests. Preserve the mobile safe area for X. Show only the final image.
 
 ## Resources
 
@@ -55,6 +57,17 @@ For X covers, including X Articles, default to a true 5:2 publishing file (for e
 
 Use a centered 2:1 crop as the mobile feed preview. This approximates an observed X Article feed card. The actual crop can vary by client. On a 2000 × 800 master it shows x=200–1800. Keep complete titles, faces, logos and meaningful endpoints within x=300–1700 and y=80–640 (15–85% of width and 10–80% of height). Let background or expendable decoration extend into the margins. Inspect both the full master and a centered mobile crop before delivery. Keep guides on a separate proof.
 
+For continuous-line artwork, check the entire meaningful contour, including both endpoints and any letters formed by the stroke. If a detail falls outside the safe area, scale and reposition the artwork together on the same background before exporting. Keep the original style reference unchanged.
+
+## WeChat public account cover
+
+For 微信公众号, 公众号封面 or WeChat public account covers, deliver **one uploadable master PNG** by default across all visual styles. Use the confirmed layout whenever the user asks for the WeChat version. Honor explicit requests for a wide-only or square-only export.
+
+- Use a 1880 × 1600 canvas (2.35:2). The top 1880 × 800 rectangle is the complete 2.35:1 cover for the message list, Top Stories and account home. The bottom-right 800 × 800 square starts at (1080, 800) and is the forwarding card. Leave the bottom-left 1080 × 800 rectangle blank white.
+- Design both views for the same article in the same selected style. Fit the wide artwork without distortion. Recompose the square for thumbnail legibility, with its own visual focus. Preserve key marks and the style’s text policy. Avoid shrinking the entire banner into the square.
+- Prepare the wide and square artwork separately, then assemble the master at exact coordinates. With ImageMagick use `scripts/compose-wechat-cover.sh wide.png square.png cover.png` from the skill folder. An equivalent compositor may be used. Save only the finished master as `punk-assets/punk-cover/{slug}/cover.png`.
+- Inspect the finished canvas intact. Keep it free of labels, frame lines, guides and mock interfaces. For an ordinary WeChat cover request, show and link only the complete PNG. Do not crop the master or export separate previews.
+
 ## Workflow
 
 1. Analyze the source material:
@@ -70,7 +83,7 @@ Use a centered 2:1 crop as the mobile feed preview. This approximates an observe
    - Keep both the user's requested ratio and the resolved generation ratio in the task fields.
    - For an unsupported requested ratio, automatically resolve to the numerically closest supported generation ratio. State in the active language mode that only the closest ratio can be generated, then use that resolved ratio directly; do not ask the user to choose another ratio.
    - The X request `5:2` resolves to `21:9` for generation. Apply the X cover mobile safe area to the prompt and export the publishing file at `5:2`.
-   - The WeChat public account request `2.35:1` resolves to `21:9`.
+   - For WeChat, `21:9` is an intermediate for the wide artwork. Finish it at `2.35:1`, prepare the `1:1` share artwork, and follow the WeChat master layout above.
    - Custom supported ratios are preserved; custom unsupported ratios use the same nearest-ratio rule.
    - If the user only provides source content, ask which platform they want to publish to. Do not generate the prompt yet.
    - If the user provides a custom ratio, resolve it as above and do not ask for platform unless the platform matters for wording.
@@ -117,13 +130,13 @@ Use a centered 2:1 crop as the mobile feed preview. This approximates an observe
 6. Save files before image generation:
    - For a single image, create `punk-assets/punk-cover/{slug}/prompts/cover.md` with the complete filled prompt.
    - For an explicitly requested multi-size suite, instead create one file per target as `punk-assets/punk-cover/{slug}/prompts/cover-{ratio-or-size}.md`, using filesystem-safe ratio or size labels.
-   - For a single image, if image generation returns an explicit local file path, downloadable URL, or image bytes for the current run, save that artifact as `punk-assets/punk-cover/{slug}/cover.png`.
+   - For the WeChat default, save the assembled master, then verify the layout without cutting it. For any other single image, if image generation returns an explicit local file path, downloadable URL, or image bytes for the current run, save that artifact as `punk-assets/punk-cover/{slug}/cover.png`.
    - For a default X cover, save the verified 5:2 export as the deliverable. Check the safe area on that export and recompose if the preview clips essential content.
    - Do not infer the correct artifact by scanning broad generated-image directories, because those directories may contain unrelated images from other runs.
    - If the image-generation tool only returns an inline preview with no explicit retrievable artifact for the current run, do not create a fake `cover.png`.
    - For a multi-size suite, save each explicitly retrievable artifact as `punk-assets/punk-cover/{slug}/cover-{ratio-or-size}.png`; never combine the suite into a contact sheet unless the user separately requests one.
 
-7. Generate an image by default after saving the prompt when a usable image-generation tool is available, such as `image_gen`. Generate one independent image per target when the user explicitly requests a multi-size suite; otherwise generate one image. Treat inline preview generation as successful image generation, but treat local image saving as successful only when the tool explicitly exposes a current-run artifact. Skip image generation only when the user explicitly asks for prompt-only output or the current environment has no image-generation tool. If image generation is unavailable, return the prompt file path and the full prompt content.
+7. Generate an image by default after saving the prompt when a usable image-generation tool is available, such as `image_gen`. Generate one independent image per target when the user explicitly requests a multi-size suite. For the default WeChat master, prepare two views and assemble them as described above. For other single covers generate one image. Treat inline preview generation as successful image generation, but treat local image saving as successful only when the tool explicitly exposes a current-run artifact. Skip image generation only when the user explicitly asks for prompt-only output or the current environment has no image-generation tool. If image generation is unavailable, return the prompt file path and the full prompt content.
 
 ## First Response Format
 
@@ -131,7 +144,7 @@ For article-only input with no platform and no style, ask concisely in the activ
 
 1. Which platform/aspect ratio should this cover target?
    - Show the localized platform menu from `references/platform-catalog.md`.
-   - Make clear that unsupported requests such as X `5:2` and WeChat `2.35:1` can only use the closest supported ratio (`21:9`), which will be applied automatically.
+   - For X and the wide component of a WeChat master, distinguish the nearest generation ratio (`21:9`) from the finished publishing dimensions.
 2. Recommended styles:
    - `Style A`: reason tied to the article.
    - `Style B`: reason tied to the article.

@@ -221,6 +221,26 @@ class OpeningMediaTests(unittest.TestCase):
             self.assertLess(np.max(np.abs(mixed_samples[:23000])), .001)
             self.assertGreater(np.sqrt(np.mean(mixed_samples[25000:35000] ** 2)), .05)
             self.assertGreater(np.sqrt(np.mean(mixed_samples[65000:71000] ** 2)), .05)
+            # Full-film shot windows include the real opening and each spoken row.
+            atlas = preview_v2._write_number_atlas(root / "numbers.png", [1, 2, 3], min_digits=2)
+            subprocess.run(preview_v2.build_preview_command_v2(
+                body, overlay, body, output, frames=24, duration=1, opening=cut_plan,
+                mixed_audio=mixed, number_overlay={"atlas": atlas, "clock": "final", "rows": [
+                    {"start_frame": start, "end_frame": end, "slot": 0}
+                    for start, end in ((0, 12), (12, 15), (15, 36))]},
+                cover=job.job_dir / cut_plan["cover"]["path"],
+            ), check=True, capture_output=True, timeout=120)
+            preview_v2._validate_media(output, frames=36, duration=1.5, require_opening_contract=True)
+            for index in (0, 11, 12, 14, 15, 35):
+                self.assertGreater(frame(index).getpixel((1025, 1860))[0], 200)
+            self.assertGreater(frame(11).getpixel((100, 100))[0], 200)
+            self.assertGreater(frame(12).getpixel((100, 100))[1], 200)
+            self.assertGreater(frame(15).getpixel((100, 100))[2], 200)
+            final_samples = np.frombuffer(subprocess.run([
+                "ffmpeg", "-v", "error", "-i", str(output), "-map", "0:a:0",
+                "-ar", "48000", "-ac", "1", "-f", "f32le", "-",
+            ], check=True, capture_output=True).stdout, dtype=np.float32)
+            np.testing.assert_array_equal(final_samples, mixed_samples)
 
 
 class OpeningWorkflowTests(unittest.TestCase):

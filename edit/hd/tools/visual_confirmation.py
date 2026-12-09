@@ -318,7 +318,8 @@ def planned_generation_targets(project_root, director, treatment, *, job_dir):
                 local_arguments["referenced_image_paths"] = [
                     ref for ref in refs if not isinstance(ref, dict) or "$step" not in ref]
             generation_queue._inputs(Path(job_dir), {
-                "arguments": local_arguments, "input_files": step.get("input_files", [])})
+                "purpose": step["purpose"], "arguments": local_arguments,
+                "input_files": step.get("input_files", [])})
             actual_refs = generation_inputs._references(Path(job_dir), {
                 "arguments": arguments, "input_files": step.get("input_files", [])})
             image_inputs[step["id"]] = any(
@@ -466,6 +467,15 @@ def approved_storyboard_numbered_rows(job, *, storyboard=None):
         if storyboard is None:
             proposal = approved["source"]
             return number_visual_rows(proposal["rows"], proposal.get("numbering"))
+    from .storyboard import SHOT_NUMBERING
+    if storyboard.get("shot_numbering") == SHOT_NUMBERING:
+        rows = ([storyboard["opening"]] if storyboard["opening"]["duration_frames"] else []) + storyboard["rows"]
+        return [
+            {"row_id": row["shot_id"], "number": row["number"],
+             "start": row.get("final_start_frame", row["start_frame"]) / 24,
+             "end": row.get("final_end_frame", row["end_frame"]) / 24}
+            for row in rows
+        ]
     return [
         {
             "row_id": row["shot_id"],
@@ -3896,6 +3906,11 @@ def _validate_draft_against_source(root, proposal, director, treatment, *, nativ
     original = _read(_exact(root, proposal["inputs"]["treatment"]))
     comparison = _core(director)
     frozen_core = _core(frozen)
+    if "storyboard" in proposal["inputs"]:
+        from .storyboard import set_full_frame_base_layout
+        for core in (*comparison, *frozen_core):
+            core["visual_strategy"] = copy.deepcopy(core["visual_strategy"])
+            set_full_frame_base_layout(core["visual_strategy"])
     verified_placements = set()
     if comparison != frozen_core:
         previous = {segment["segment_id"]: segment for segment in frozen["segments"]}
@@ -3938,13 +3953,27 @@ def _validate_draft_against_source(root, proposal, director, treatment, *, nativ
     for field in ("assignments", "overlay_assignments", "fixed_context", "opening"):
         if treatment.get("skill_selection", {}).get(field) != original.get("skill_selection", {}).get(field):
             raise VisualConfirmationError("execution changed authorized template assignment: " + field)
+    original_selection = original.get("skill_selection", {})
+    current_selection = treatment.get("skill_selection", {})
+    if "storyboard" in proposal["inputs"]:
+        from .storyboard import set_director_beat_fields
+        original_selection = copy.deepcopy(original_selection)
+        current_selection = copy.deepcopy(current_selection)
+        set_director_beat_fields(original_selection, frozen)
+        set_director_beat_fields(current_selection, director)
     for group in ('beats', 'overlay_beats'):
-        previous = {(b['segment_id'], b['component_id']): b
-                    for b in original.get('skill_selection', {}).get(group, [])}
-        current = {(b['segment_id'], b['component_id']): b
-                   for b in treatment.get('skill_selection', {}).get(group, [])}
+        previous = {(b['segment_id'], b['component_id']): b for b in original_selection.get(group, [])}
+        current = {(b['segment_id'], b['component_id']): b for b in current_selection.get(group, [])}
         def review_fields(beat):
-            return {field: value for field, value in beat.items() if field != 'binding_snapshot'}
+            fields = {field: value for field, value in beat.items() if field != 'binding_snapshot'}
+            if 'candidates' in fields:
+                # Rejected routes can be rechecked against a new code digest without changing the approved selection.
+                fields['candidates'] = [
+                    {key: value for key, value in candidate.items()
+                     if key != 'capability_sha256' or candidate.get('fit') != 'unsuitable'}
+                    for candidate in fields['candidates']
+                ]
+            return fields
 
         if ({key: review_fields(beat) for key, beat in current.items()}
                 != {key: review_fields(beat) for key, beat in previous.items()}):
