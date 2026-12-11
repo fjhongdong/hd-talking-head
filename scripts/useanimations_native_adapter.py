@@ -129,15 +129,20 @@ def validate_alignment(brief, *, segment, words, cuts, events):
     if type(index) is not int or not 0 <= index < len(words) or words[index]['text'] != anchor.get('text'):
         raise ValueError('Icon anchor is not a real word')
     word = words[index]
-    positions = [word['start'] + part['timeline_start'] - part['source_start'] for part in cuts
-                 if part['source_start'] <= word['start'] < part['source_end']]
-    if (len(positions) != 1 or word['end'] <= word['start']
-            or not segment['start'] <= positions[0] < segment['end']
+    matching_cuts = [part for part in cuts if part['source_start'] <= word['start'] < part['source_end']]
+    if len(matching_cuts) != 1 or word['end'] <= word['start']:
+        raise ValueError('Icon timing does not match speech')
+    cut = matching_cuts[0]
+    offset = cut['timeline_start'] - cut['source_start']
+    anchor_start = word['start'] + offset
+    anchor_end = min(word['end'], cut['source_end']) + offset
+    # A word that starts just before a frame-aligned cut can still be audible in this shot.
+    if (not (anchor_start < segment['end'] and segment['start'] < anchor_end)
             or event.get('text') != b['semantic_goal'] or event.get('basis') != 'current_clause'
-            or not positions[0] - 1 / 24 <= segment['start'] <= positions[0] + 0.8):
+            or not anchor_start - 1 / 24 <= segment['start'] <= anchor_start + 0.8):
         raise ValueError('Icon timing does not match speech')
     return [dict(slot=event.get('slot'), kind=event.get('kind'), text=event['text'],
-                 basis=event['basis'], anchor=anchor, anchor_time=positions[0], effective_time=segment['start'])]
+                 basis=event['basis'], anchor=anchor, anchor_time=anchor_start, effective_time=segment['start'])]
 
 def check_runtime(project=SKILL):
     from motion_native_runtime import check

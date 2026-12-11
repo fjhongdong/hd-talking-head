@@ -450,8 +450,8 @@ class FormalSubtitleContractTests(unittest.TestCase):
         )
         texts = [cue["text"] for cue in plan["cues"]]
         self.assertTrue(any("10月28日" in text for text in texts))
-        self.assertIn("Ling-3.1-flash-1019。", texts)
-        self.assertEqual("".join(texts), "10月28日开源，Ling-3.1-flash-1019。")
+        self.assertIn("Ling-3.1-flash-1019", texts)
+        self.assertEqual("".join(texts).replace(" ", ""), "10月28日开源Ling-3.1-flash-1019")
 
     def test_long_keyword_that_cannot_fit_is_rejected(self):
         words = [{"text": "L" * 80, "start": 0.1, "end": 1.0}]
@@ -551,7 +551,7 @@ class FormalSubtitleContractTests(unittest.TestCase):
         avatar["position"] = {"x": 406, "y": 1420}
         avatar["profile"]["diameter"] = 256
         avatar["profile"]["border_width"] = 6
-        with self.assertRaisesRegex(subtitles_v2.SubtitlesV2Error, "cannot fit two lines"):
+        with self.assertRaisesRegex(subtitles_v2.SubtitlesV2Error, "cannot fit one line"):
             subtitles_v2.build_render_plan(records=self.records, words=self.words,
                 timeline=self.timeline, visual_plan=plan, keyword_index=self.keywords)
 
@@ -692,10 +692,10 @@ class FormalSubtitleContractTests(unittest.TestCase):
 
     def test_chinese_words_are_kept_whole_at_cue_boundaries(self) -> None:
         text = "只是我们一直在主动调整自己。朋友知道，电动机诞生之后才爆发。"
-        phrases = subtitles_v2._chinese_word_phrases(text)
+        phrases = subtitles_v2._chinese_reading_units(text, ())
         for word in ("主动", "朋友", "电动机", "之后", "爆发"):
-            self.assertIn(word, phrases)
-        self.assertIn("《人类简史》", subtitles_v2._chinese_word_phrases("我看了《人类简史》的作者演讲。"))
+            self.assertIn(word, [phrase.rstrip("，。") for phrase in phrases])
+        self.assertIn("《人类简史》", subtitles_v2._chinese_reading_units("我看了《人类简史》的作者演讲。", ()))
         text = "那朋友们，你们大促的时候有没有遇到说"
         words = [{"text": char, "start": index * 0.1, "end": (index + 1) * 0.1}
                  for index, char in enumerate(text)]
@@ -733,8 +733,11 @@ class FormalSubtitleContractTests(unittest.TestCase):
                 plan = subtitles_v2.build_render_plan(records=self.records, words=words,
                     timeline=timeline, visual_plan=visual, keyword_index={}, renderer_cues=renderer)
                 cues = plan["cues"]
-                self.assertEqual(cues[0]["text"], first)
-                self.assertEqual("".join(cue["text"] for cue in cues), text)
+                self.assertEqual(cues[0]["text"], first[:-1])
+                displayed = "".join(cue["text"] for cue in cues)
+                self.assertEqual("".join(char for char in displayed if not char.isspace()),
+                                 "".join(char for char in text if char not in "。！？!?，、；"))
+                self.assertNotRegex(displayed, r"[。！？!?，、；]")
                 if rest.startswith("删自己的信息"):
                     self.assertTrue(any("删自己的信息" in cue["text"] for cue in cues))
                 self.assertEqual([(word["start"], word["end"]) for cue in renderer for word in cue["words"]],
@@ -758,16 +761,21 @@ class FormalSubtitleContractTests(unittest.TestCase):
                 plan = subtitles_v2.build_render_plan(records=self.records, words=words,
                     timeline=self.timeline, visual_plan=visual, keyword_index={}, renderer_cues=renderer)
                 cues = plan["cues"]
-                self.assertEqual("".join(cue["text"] for cue in cues), text)
+                displayed = "".join(cue["text"] for cue in cues)
+                self.assertEqual(displayed.replace(" ", ""),
+                                 text.translate(str.maketrans("", "", "，。")))
+                self.assertNotRegex(displayed, "[，。]")
                 if punctuation and gap >= .2:
-                    self.assertEqual([cue["text"] for cue in cues], [first, rest])
+                    self.assertEqual([cue["text"] for cue in cues],
+                                     [first[:-1], "海外进不来 本地没谈拢"])
                     self.assertFalse(renderer[0]["long_keyword"])
                 else:
                     self.assertTrue(all(len(cue["text"]) <= 14 for cue in cues))
                 self.assertEqual([(word["start"], word["end"]) for cue in renderer for word in cue["words"]],
-                                 [(word["start"], word["end"]) for word in words])
+                                 [(word["start"], word["end"]) for word in words
+                                  if any(char.isalnum() for char in word["text"])])
 
-    def test_standard_card_splits_long_list_at_its_fixed_bottom_capacity(self) -> None:
+    def test_standard_card_wraps_long_list_at_fixed_font_and_bottom(self) -> None:
         first, rest = "你签的劳动合同、竞业协议、股权协议，", "其实都是规则。"
         text = first + rest
         words = []
@@ -786,9 +794,17 @@ class FormalSubtitleContractTests(unittest.TestCase):
             timeline=self.timeline, visual_plan=visual,
             keyword_index={"idea-01": ("劳动合同", "竞业协议", "股权协议")},
             renderer_cues=rendered)
-        self.assertEqual("".join(cue["text"] for cue in plan["cues"]), text)
-        self.assertNotIn(first, [cue["text"] for cue in plan["cues"]])
-        self.assertTrue(all(len(cue["text"]) <= 14 for cue in plan["cues"]))
+        displayed = "".join(cue["text"] for cue in plan["cues"])
+        self.assertEqual(displayed.replace(" ", ""),
+                         text.translate(str.maketrans("", "", "、，。")))
+        self.assertNotRegex(displayed, "[、，。]")
+        self.assertEqual([cue["text"] for cue in plan["cues"]],
+                         ["你签的劳动合同 竞业协议 股权协议", "其实都是规则"])
+        self.assertIs(type(rendered[0]["line_break"]), int)
+        split = rendered[0]["line_break"]
+        self.assertEqual((rendered[0]["text"][:split].strip(),
+                          rendered[0]["text"][split:].strip()),
+                         ("你签的劳动合同", "竞业协议 股权协议"))
         for phrase in ("劳动合同", "竞业协议", "股权协议"):
             self.assertTrue(any(phrase in cue["text"] for cue in plan["cues"]))
         self.assertTrue(all(cue["bottom"] == 350 for cue in rendered))
@@ -830,10 +846,39 @@ class FormalSubtitleContractTests(unittest.TestCase):
             {'segment_id':'seg-003','start':1.4,'end':4,'content_item_ids':['unverified'], 'shot_recipe':{'mode':'none'}}]}
         plan = subtitles_v2.build_render_plan(records=self.records, words=words,
             timeline=self.timeline, visual_plan=visual, keyword_index={})
-        self.assertTrue(any('《人类简史》' in cue['text'] for cue in plan['cues']))
-        self.assertTrue(all(not cue['text'].endswith(('“','《')) for cue in plan['cues']))
-        self.assertIn('“你把', ''.join(cue['text'] for cue in plan['cues']))
+        self.assertTrue(any('人类简史' in cue['text'] for cue in plan['cues']))
+        displayed_text = ''.join(cue['text'] for cue in plan['cues'])
+        self.assertNotRegex(displayed_text, '[，。：“”《》？]')
+        self.assertIn('你把', displayed_text)
         self.assertTrue(all(not cue['emphasis_words'] for cue in plan['cues']))
+        self.assertEqual(words, original)
+
+    def test_generated_lines_keep_possessive_phrase_without_punctuation_or_retiming(self) -> None:
+        text = "现在，你脑子的音乐。"
+        words = [{"text": char, "start": round(2.1 + index * .1, 3),
+                  "end": round(2.2 + index * .1, 3)} for index, char in enumerate(text)]
+        original = copy.deepcopy(words)
+        visual = copy.deepcopy(self.visual_plan)
+        avatar = visual["segments"][1]["shot_recipe"]["composition"]["avatar"]
+        avatar["position"] = {"x": 672, "y": 1372}
+        avatar["profile"] = {"diameter": 320, "border_width": 4}
+        rendered = []
+        plan = subtitles_v2.build_render_plan(records=self.records, words=words,
+            timeline=self.timeline, visual_plan=visual, keyword_index={}, renderer_cues=rendered)
+        self.assertEqual(talkcraft_subtitles.CAPTION_FONT_SIZE, 72)
+        self.assertEqual(len(rendered), 1)
+        cue = rendered[0]
+        self.assertEqual(cue["text"], "现在 你脑子的音乐")
+        self.assertEqual(plan["cues"][0]["text"], cue["text"])
+        self.assertNotRegex(cue["text"], "[，。]")
+        self.assertIs(type(cue["line_break"]), int)
+        split = cue["line_break"]
+        self.assertEqual((cue["text"][:split].strip(), cue["text"][split:].strip()),
+                         ("现在", "你脑子的音乐"))
+        self.assertIn("你脑子的音乐", cue["protected_phrases"])
+        self.assertEqual([(word["start"], word["end"]) for word in cue["words"]],
+                         [(word["start"], word["end"]) for word in words
+                          if word["text"] not in "，。"])
         self.assertEqual(words, original)
 
     def test_pause_hint_does_not_create_fragments_or_split_protected_phrases(self) -> None:

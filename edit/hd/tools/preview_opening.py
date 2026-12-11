@@ -113,13 +113,15 @@ def _plan_spoken_intro(job, options):
            "start": round(selected[0]["start"] - start, 3),
            "end": round(selected[-1]["end"] - start, 3), "emphasis_words": []}
     speech_edit_v2._input(job, "video")
+    renderer_cue = talkcraft_subtitles.cue_input(cue, [
+        {**word, "start": word["start"] - start, "end": word["end"] - start}
+        for word in selected
+    ])
+    cue["text"] = renderer_cue["text"]
     return {"source": job.inputs["video"], "source_start_frame": start_frame,
             "frames": end_frame - start_frame, "transcript": transcript, "cleanup": cleanup,
             "timeline": timeline, "cue": cue,
-            "renderer_cue": talkcraft_subtitles.cue_input(cue, [
-                {**word, "start": word["start"] - start, "end": word["end"] - start}
-                for word in selected
-            ])}
+            "renderer_cue": renderer_cue}
 
 
 def render_spoken_subtitle(intro, output):

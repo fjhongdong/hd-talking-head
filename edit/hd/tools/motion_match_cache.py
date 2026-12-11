@@ -591,7 +591,7 @@ def rebind_local_visual_tasks(project_root, director, treatment, *, job_dir):
     out, rebound = copy.deepcopy(treatment), []
     if treatment.get("source_clock") != previous.get("source_clock"):
         raise ValueError("visual task rebinding cannot change the approved word clock")
-    editable = {"semantic", "visual_task", "overlay_action", "required_content"}
+    editable = {"semantic", "visual_task", "overlay_action", "required_content", "visual_evidence"}
     for row_id, (before, typ, tags) in old_items.items():
         after, current_type, current_tags = current[row_id]
         if (typ != current_type or tags != current_tags

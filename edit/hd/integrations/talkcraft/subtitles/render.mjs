@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {lineUnits} from './line-units.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const runtime = path.resolve(here, '../runtime');
@@ -39,17 +40,22 @@ const validate = (input) => {
     const beside = placement === 'beside_avatar';
     if (!keys(cue, ['cue_id', 'emphasis', 'end', 'long_keyword', 'placement', 'start', 'text', 'words',
       beside ? 'center_y' : 'bottom', ...(narrow ? ['width'] : []),
+      ...('protected_phrases' in cue ? ['protected_phrases'] : []),
+      ...('line_break' in cue ? ['line_break'] : []),
       ...('native_caption' in cue ? ['native_caption'] : [])])
       || typeof cue.cue_id !== 'string' || typeof cue.text !== 'string'
       || typeof cue.long_keyword !== 'boolean'
       || (cue.long_keyword && [...cue.text].filter((char) => !/\s/u.test(char)).length <= 14)
-      || (narrow && (!Number.isInteger(cue.width) || cue.width < 436 || cue.width > 640))
+      || (narrow && (!Number.isInteger(cue.width) || cue.width < 436 || cue.width > (beside ? 640 : 920)))
       || (beside ? !finite(cue.center_y) || cue.center_y <= 0 || cue.center_y >= input.canvas.height
         : !Number.isInteger(cue.bottom) || cue.bottom < 0 || cue.bottom >= input.canvas.height)
       || (placement === 'standard' && cue.bottom !== 350)
       || !finite(cue.start) || !finite(cue.end) || cue.start < 0 || cue.end <= cue.start
       || cue.end * input.canvas.fps > input.canvas.frames + 1e-9 || cue.start < previousEnd) fail('cue timing or layout is invalid');
     if ('native_caption' in cue) validateNativeCaption(cue.native_caption);
+    if ('protected_phrases' in cue && (!Array.isArray(cue.protected_phrases)
+        || cue.protected_phrases.some((phrase) => typeof phrase !== 'string'
+          || !phrase.trim() || !cue.text.includes(phrase)))) fail(`protected phrases invalid for ${cue.cue_id}`);
     previousEnd = cue.end;
     if (!Array.isArray(cue.words)) fail(`words invalid for ${cue.cue_id}`);
     let previousWordEnd = cue.start;
@@ -63,6 +69,11 @@ const validate = (input) => {
       const e = cue.emphasis;
       const matched = cue.words.filter((word) => word.text_start < e.text_end && word.text_end > e.text_start);
       if (!keys(e, ['end', 'start', 'text_end', 'text_start']) || !finite(e.start) || !finite(e.end) || !Number.isInteger(e.text_start) || !Number.isInteger(e.text_end) || e.start < cue.start || e.end > cue.end || e.end <= e.start || e.text_start < 0 || e.text_end <= e.text_start || e.text_end > cue.text.length || !validUtf16Boundary(cue.text, e.text_start) || !validUtf16Boundary(cue.text, e.text_end) || matched.length === 0 || matched[0].text_start > e.text_start || matched[matched.length - 1].text_end < e.text_end || matched[0].start !== e.start || matched[matched.length - 1].end !== e.end) fail(`emphasis must match source word timing for ${cue.cue_id}`);
+    }
+    if ('line_break' in cue && (!Number.isInteger(cue.line_break)
+        || cue.line_break <= 0 || cue.line_break >= cue.text.length
+        || !lineUnits(cue.text, cue.emphasis, cue.protected_phrases).some(({end}) => end === cue.line_break))) {
+      fail(`line break must be between intact phrases for ${cue.cue_id}`);
     }
   }
   return input;

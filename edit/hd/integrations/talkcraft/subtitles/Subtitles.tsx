@@ -11,14 +11,13 @@ const CARD = 'rgba(7, 11, 20, 0.72)';
 
 export const SUBTITLE_TEXT_STYLE = {
   fontFamily: FONT.cn,
-  fontSize: 48,
+  fontSize: 72,
   fontWeight: 600,
   letterSpacing: 2,
+  lineHeight: 1.10,
 };
-export const SUBTITLE_CARD_METRICS = {paddingX: 42, borderWidth: 1};
+export const SUBTITLE_CARD_METRICS = {paddingX: 20, paddingY: 14, borderWidth: 1};
 export const SUBTITLE_STANDARD_WIDTH = 920;
-export const subtitleFontSize = (cue: SubtitleCue) =>
-  cue.long_keyword ? 42 : SUBTITLE_TEXT_STYLE.fontSize;
 
 const utf16Slice = (text: string, start: number, end: number) => text.slice(start, end);
 
@@ -37,9 +36,7 @@ export const Subtitles: React.FC<{cues: SubtitleCue[]}> = ({cues}) => {
   const position: React.CSSProperties = cue.placement === 'beside_avatar'
     ? {position: 'absolute', left: 80, top: cue.center_y, transform: 'translateY(-50%)'}
     : {marginBottom: cue.bottom, marginLeft: narrow ? 80 : 0};
-  const units: {start: number; end: number}[] = narrow
-    ? lineUnits(cue.text, emphasis)
-    : [{start: 0, end: cue.text.length}];
+  const units: {start: number; end: number}[] = lineUnits(cue.text, emphasis, cue.protected_phrases);
   const popped = Boolean(emphasis && t >= emphasis.start);
   const since = emphasis ? Math.max(0, t - emphasis.start) : 0;
   const lift = popped
@@ -56,28 +53,27 @@ export const Subtitles: React.FC<{cues: SubtitleCue[]}> = ({cues}) => {
         ...position,
         boxSizing: 'border-box',
         width: cardWidth,
-        padding: `14px ${SUBTITLE_CARD_METRICS.paddingX}px`,
+        padding: `${SUBTITLE_CARD_METRICS.paddingY}px ${SUBTITLE_CARD_METRICS.paddingX}px`,
         borderRadius: 14,
         background: CARD,
         border: `${SUBTITLE_CARD_METRICS.borderWidth}px solid ${BORDER}`,
         ...SUBTITLE_TEXT_STYLE,
-        fontSize: subtitleFontSize(cue),
         maxWidth: narrow ? cardWidth : SUBTITLE_STANDARD_WIDTH,
         textAlign: 'center',
-        textWrap: narrow ? 'balance' : undefined,
+        textWrap: cue.line_break === undefined ? 'balance' : undefined,
         color: TEXT,
       }}>
         {units.map((unit) => {
           const marked = emphasis && unit.start <= emphasis.text_start && unit.end >= emphasis.text_end;
           return <React.Fragment key={unit.start}>
-            <span style={narrow ? {whiteSpace: 'nowrap'} : undefined}>
+            <span style={{whiteSpace: 'nowrap'}}>
               {marked && emphasis ? <>
                 {utf16Slice(cue.text, unit.start, emphasis.text_start)}
                 <span style={{display: 'inline-block', color: popped ? GOLD : TEXT, fontWeight: 600, transform: lift ? `translateY(${lift}px)` : undefined, textShadow: popped ? '0 0 12px rgba(255, 201, 77, 0.38)' : undefined}}>{utf16Slice(cue.text, emphasis.text_start, emphasis.text_end)}</span>
                 {utf16Slice(cue.text, emphasis.text_end, unit.end)}
               </> : utf16Slice(cue.text, unit.start, unit.end)}
             </span>
-            {narrow && unit.end < cue.text.length ? <wbr /> : null}
+            {unit.end === cue.line_break ? <br /> : unit.end < cue.text.length ? <wbr /> : null}
           </React.Fragment>;
         })}
       </div>

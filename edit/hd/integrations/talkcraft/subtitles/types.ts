@@ -28,6 +28,8 @@ export type SubtitleCue = {
   words: SubtitleWord[];
   emphasis: SubtitleEmphasis | null;
   long_keyword: boolean;
+  protected_phrases?: string[];
+  line_break?: number;
   // Emitted by Python only after verification of this frozen native completion.
   native_caption?: NativeCaptionSource;
 } & (

@@ -37,6 +37,8 @@ WIDTH = 1080
 HEIGHT = 1920
 SOFT_SAFE_BOTTOM = 1700
 RENDERER_CONTRACT_VERSION = "hd-segment-component-compositor-v16-portrait-safe-top"
+OVERLAY_LAYOUT_VERSION = "portrait-sticker-lane-v1"
+_OVERLAY_LANE_BOTTOM = HEIGHT * 3 // 10
 _PANEL_PADDING_X = 36
 _PANEL_PADDING_Y = 26
 _PANEL_CONTENT_SCALE = 0.92
@@ -705,16 +707,17 @@ def _automatic_overlay_layouts(
             motion_width, motion_height = sweep_right - sweep_left, sweep_bottom - sweep_top
             safe_left += _PANEL_PADDING_X
             safe_right -= _PANEL_PADDING_X + 2
-            # Reserve the board and its whole projected-motion canvas above it.
-            safe_top = max(safe_top, visual_strategy.PHONE_TOP_SAFE_Y) + _PANEL_PADDING_Y + _PANEL_MARGIN
-            safe_bottom -= _PANEL_PADDING_Y + 2
+            # Keep the entire board and projected-motion canvas in the upper
+            # sticker lane, below phone controls and above the central presenter.
+            safe_top = max(safe_top, visual_strategy.PHONE_TOP_SAFE_Y) + _PANEL_PADDING_Y + _PANEL_MARGIN + 2
+            safe_bottom = min(safe_bottom, _OVERLAY_LANE_BOTTOM) - _PANEL_PADDING_Y - _PANEL_MARGIN - 2
             if safe_right <= safe_left or safe_bottom <= safe_top:
                 raise SegmentRenderError('overlay safe area cannot contain its backing board')
 
-            above_presenter = sweep_bottom <= HEIGHT // 2
-            pivot = sweep_bottom if above_presenter else sweep_top
-            target_scale = max(target["width"] / (right - left), target["height"] / (bottom - top))
-            scale = min(max(1.0, target_scale), (safe_right - safe_left) / motion_width,
+            # Fit by aspect ratio: a square uses the lane's height, while a
+            # horizontal group can use the target width without becoming tall.
+            target_scale = target["width"] / (right - left)
+            scale = min(target_scale, (safe_right - safe_left) / motion_width,
                         (safe_bottom - safe_top) / motion_height, 2.0)
 
             width, height = math.floor(WIDTH * scale), math.floor(HEIGHT * scale)
@@ -723,7 +726,7 @@ def _automatic_overlay_layouts(
             lower = safe_left - math.floor(scale_x * sweep_left)
             upper = safe_right - math.ceil(scale_x * sweep_right)
             x = min(upper, max(lower, shift))
-            y = round(pivot * (1 - scale_y))
+            y = round((safe_top + safe_bottom - scale_y * (sweep_top + sweep_bottom)) / 2)
             y = min(safe_bottom - math.ceil(scale_y * sweep_bottom),
                     max(safe_top - math.floor(scale_y * sweep_top), y))
             for artifact, _, _, translation in group:

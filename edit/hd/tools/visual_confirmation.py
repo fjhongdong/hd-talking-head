@@ -179,6 +179,11 @@ def _steps(treatment):
     return steps
 
 
+def _generation_step_feeds(step, key):
+    return (step['segment_id'], step['component_id']) == key or {
+        'segment_id': key[0], 'component_id': key[1]} in step.get('shared_with', [])
+
+
 def unprepared_template_targets(director, treatment):
     """Absence can wait; any declared existing input retains its normal gates."""
     scenes = {(s.get('segment_id'), s.get('component_id')): s for s in treatment.get('scenes', [])}
@@ -255,8 +260,20 @@ def planned_generation_targets(project_root, director, treatment, *, job_dir):
         elif isinstance(value, list):
             for child in value: references(child, step)
     for step in steps:
-        if (step.get("segment_id"), step.get("component_id")) not in components:
+        owner = (step.get("segment_id"), step.get("component_id"))
+        if owner not in components:
             raise VisualConfirmationError("generation step has no visual row")
+        if 'shared_with' in step:
+            refs = step['shared_with']
+            if (step['purpose'] != 'image' or not isinstance(refs, list) or not refs
+                    or any(not isinstance(ref, dict) or set(ref) != {'segment_id', 'component_id'}
+                           or any(not isinstance(field, str) for field in ref.values()) for ref in refs)):
+                raise VisualConfirmationError('shared image steps need explicit component references')
+            consumers = {(ref['segment_id'], ref['component_id']) for ref in refs}
+            if (owner in consumers or len(consumers) != len(refs) or not consumers <= components.keys()
+                    or any(components[key][0].get('bindings', {}).get(key[1], {}).get('dependency_id')
+                           != 'barty-motion-graphics' for key in consumers | {owner})):
+                raise VisualConfirmationError('shared image steps require distinct confirmed Barty components')
         references(step["arguments"], step)
     selection = treatment.get("skill_selection", {})
     assignments = selection.get("assignments", [])
@@ -1754,6 +1771,43 @@ def _realized_media_hashes(root, director, completed_records, native_inputs, gen
     return result
 
 
+def _superseded_revision_images(root, proposal, treatment, generations, used_media_by_target):
+    """Historical terminal images can be replaced by verified images in this scoped revision."""
+    storyboard = proposal['inputs'].get('storyboard')
+    if storyboard is None:
+        return set()
+    reused = set(_read(_exact(root, storyboard)).get('reused_generation_steps', []))
+    changes = treatment.get('skill_selection', {}).get('revision_locks', {}).get('changes', [])
+    if not reused or not changes:
+        return set()
+    targets = {(change['segment_id'], change['component_id']) for change in changes}
+    steps = {step['id']: step for step in proposal['generation_steps']}
+    prerequisites = {name for step in steps.values() for name in step.get('depends_on', [])}
+    media_by_step = {generation['step_id']: {item['sha256'] for item in generation['media']}
+                     for generation in generations}
+    replacements = {}
+    retired = {}
+    for generation in generations:
+        step = steps[generation['step_id']]
+        target = (step['segment_id'], step['component_id'])
+        if target not in targets or step['purpose'] != 'image' or step['id'] in prerequisites:
+            continue
+        present = media_by_step[step['id']]
+        bound = used_media_by_target.get(target, set())
+        if step['id'] in reused and present and present.isdisjoint(bound):
+            retired.setdefault(target, []).append(step['id'])
+        elif step['id'] not in reused and present and present <= bound:
+            depends_on = set(step.get('depends_on', []))
+            if depends_on and all(
+                dependency in reused and media_by_step[dependency] and media_by_step[dependency] <= bound
+                and (steps[dependency]['segment_id'], steps[dependency]['component_id']) == target
+                for dependency in depends_on
+            ):
+                replacements.setdefault(target, []).append(step['id'])
+    return {old[0] for key, old in retired.items()
+            if len(old) == 1 and len(replacements.get(key, [])) == 1}
+
+
 def validate_realization_evidence(job_dir, stages, revision, receipt_descriptor, *, job_id=None):
     """Read-only shared check; imports neither state nor media engines."""
     root = Path(job_dir)
@@ -1801,6 +1855,8 @@ def validate_realization_evidence(job_dir, stages, revision, receipt_descriptor,
     hashes_by_target = _realized_media_hashes(root, realized["director"],
         mapping.get("completed_records", []), mapping.get("native_inputs", []), generations, proposal,
         realized['treatment'])
+    superseded_images = _superseded_revision_images(root, proposal, realized['treatment'],
+                                                     generations, hashes_by_target)
     # Generated image intermediates are consumed by later approved requests;
     # final images/videos are consumed by the native input or component binding.
     for generation in generations:
@@ -1820,7 +1876,8 @@ def validate_realization_evidence(job_dir, stages, revision, receipt_descriptor,
                 and any(ref["sha256"] == media["sha256"] for ref in consumer["request"].get("input_files", []))
                 for consumer in generations
                 for dependent in proposal["generation_steps"] if dependent["id"] == consumer["step_id"])
-            if media["sha256"] not in hashes_by_target.get(target, set()) and not consumed_by_dependency:
+            if (media["sha256"] not in hashes_by_target.get(target, set()) and not consumed_by_dependency
+                    and step['id'] not in superseded_images):
                 raise VisualConfirmationError("a generated output is not bound to its realized component or approved dependency")
             targets = [(record["segment_id"], record["component_id"]) for record in record_payloads
                        if record.get("media", {}).get("sha256") == media["sha256"]]
@@ -1866,7 +1923,7 @@ def _native_dispatch_record(root, proposal, treatment, key, dependency, brief_re
     route = [{field: row.get(field) for field in ('channel', 'template')}
              for row in proposal.get('rows', []) if (row['segment_id'], row['component_id']) == key]
     steps = [step for step in proposal.get('generation_steps', [])
-             if (step['segment_id'], step['component_id']) == key]
+             if _generation_step_feeds(step, key)]
     path = _path(root, f"{DIRECTORY}/native-dispatch/{brief_ref['sha256']}/task.json")
     return path, {'job_id': proposal['job_id'], 'segment_id': key[0], 'component_id': key[1],
                   'dependency_id': dependency, 'brief': brief_ref,
@@ -1879,6 +1936,102 @@ def _check_native_dispatch(path, expected):
         raise VisualConfirmationError('native brief was not dispatched by the confirmed visual stage')
     if _read(path) != expected:
         raise VisualConfirmationError('native brief belongs to a different approved task; prepare a new brief revision')
+
+
+def _check_completed_native_dispatch(root, proposal, treatment, key, dependency, brief_ref, result_path):
+    path, expected = _native_dispatch_record(root, proposal, treatment, key, dependency, brief_ref)
+    if not path.is_file():
+        _check_native_dispatch(path, expected)
+    pinned = _read(path)
+    workflow = None
+    visited = set()
+    while pinned != expected:
+        # Each unchanged native clip must trace back to its actual dispatch.
+        # Older completed edits can have left the current one-level lineage.
+        locks = treatment.get('skill_selection', {}).get('revision_locks', {})
+        receipt = locks.get('previous_receipt')
+        if receipt is None or key in {
+                (change['segment_id'], change['component_id']) for change in locks['changes']}:
+            break
+        identity = tuple(receipt[field] for field in ('path', 'sha256', 'bytes'))
+        if identity in visited:
+            raise VisualConfirmationError('native dispatch ancestry contains a cycle')
+        visited.add(identity)
+        authorization, previous = _validate_source(root, receipt, job_id=proposal['job_id'])
+        if workflow is None:
+            workflow = _read(Path(root) / 'workflow.json')
+        if workflow['job_id'] != proposal['job_id']:
+            raise VisualConfirmationError('native dispatch ancestry belongs to another Job')
+        stage = workflow['stages']['visual_direction']
+        mappings = {}
+        for record in [*stage['artifacts'], *stage.get('lineage', [])]:
+            if record['path'].endswith('/' + MAPPING):
+                ref = {field: record[field] for field in ('path', 'sha256', 'bytes')}
+                candidate = _read(_exact(root, ref))
+                if candidate.get('source_approval') == receipt:
+                    mappings[ref['path']] = candidate
+        if not mappings:
+            # A historical delivery binds its frozen plan to this exact user
+            # approval; an arbitrary leftover realization is not an origin.
+            delivered_plans = []
+            for delivery_path in (Path(root) / 'manifests' / 'delivery').glob('*/delivered.json'):
+                delivery = _read(delivery_path)
+                if (delivery.get('schema_version') != 1 or delivery.get('decision') != 'delivered'
+                        or delivery.get('job_id') != proposal['job_id']
+                        or delivery.get('visual_authorization') != receipt):
+                    continue
+                manifest_ref = delivery['delivery_manifest']
+                if delivery_path.parent.name != manifest_ref['sha256']:
+                    raise VisualConfirmationError('native dispatch history has an invalid delivery identity')
+                archived = {**manifest_ref,
+                    'path': f"delivered/{manifest_ref['sha256']}/delivery-manifest.json"}
+                manifest = _read(_exact(root, archived))
+                if (manifest.get('job_id') != proposal['job_id']
+                        or type(delivery.get('workflow_revision')) is not int
+                        or not authorization['revision'] < delivery['workflow_revision'] < workflow['revision']):
+                    raise VisualConfirmationError('native dispatch history has an invalid delivery')
+                delivered_plans.append(manifest['artifacts']['plans/visual-plan.json']['source'])
+            if delivered_plans:
+                for candidate_path in (Path(root) / DIRECTORY).glob('realization-r*-*/' + MAPPING):
+                    candidate = _read(candidate_path)
+                    if (candidate.get('source_approval') != receipt
+                            or candidate.get('final_v3') not in delivered_plans):
+                        continue
+                    ref = _record(root, candidate_path)
+                    if not candidate_path.parent.name.endswith('-' + ref['sha256']):
+                        raise VisualConfirmationError('native dispatch historical mapping changed')
+                    mappings[ref['path']] = candidate
+        if len(mappings) != 1:
+            raise VisualConfirmationError('native dispatch ancestry needs one registered or delivered realization')
+        prior = next(iter(mappings.values()))
+        if prior['proposal'] != authorization['source']:
+            break
+        natives = [entry for entry in prior['native_inputs']
+                   if (entry['segment_id'], entry['component_id']) == key]
+        if (len(natives) != 1 or natives[0]['artifact'] != brief_ref
+                or natives[0].get('result_record') != _record(root, _path(root, result_path))):
+            break
+        prior_steps = [step for step in previous['generation_steps']
+                       if (step['segment_id'], step['component_id']) == key]
+        active_steps = [step for step in proposal['generation_steps']
+                        if (step['segment_id'], step['component_id']) == key]
+        old_treatment = _read(_exact(root, previous['inputs']['treatment']))
+        _, old_task = _native_dispatch_record(root, previous, old_treatment, key, dependency, brief_ref)
+        _, same_inputs = _native_dispatch_record(root, {**proposal, 'generation_steps': prior_steps},
+                                                treatment, key, dependency, brief_ref)
+        if old_task != same_inputs or any(step not in prior_steps for step in active_steps):
+            break
+        removed = {step['id'] for step in prior_steps if step not in active_steps}
+        if removed:
+            inputs = prior['realization_inputs']
+            director = _read(_exact(root, inputs['director']))
+            realized = _read(_exact(root, inputs['treatment']))
+            hashes = _realized_media_hashes(root, director, prior['completed_records'], prior['native_inputs'],
+                                            prior['generations'], previous, realized)
+            if not removed <= _superseded_revision_images(root, previous, realized, prior['generations'], hashes):
+                break
+        proposal, treatment, expected = previous, old_treatment, old_task
+    _check_native_dispatch(path, expected)
 
 
 def _pin_native_task(path, expected):
@@ -3526,7 +3679,7 @@ def _validate_native_source_materials(root, proposal, original, segment, cid, br
     if proposal.get('generation_steps'):
         if completed_media is None:
             generated = _completed_generations(SimpleNamespace(job_dir=Path(root), job_id=proposal.get('job_id')),
-                                               proposal, targets={key})
+                                               proposal, targets={key}, include_shared=True)
             completed_media = [ref for item in generated for ref in item['media']]
         collect(completed_media, allowed)
     if any(not any(item['sha256'] == candidate.get('sha256') for item in allowed) for candidate in candidates):
@@ -3780,8 +3933,7 @@ def _validate_authorized_native_inputs(root, proposal, frozen, original, directo
             scene = next(s for s in treatment['scenes']
                          if s.get('segment_id') == key[0] and s.get('component_id') in (None, cid))
             brief_ref = _record(root, _path(root, scene['brief_path']))
-            dispatch, expected = _native_dispatch_record(root, proposal, original, key, dependency, brief_ref)
-            _check_native_dispatch(dispatch, expected)
+            _check_completed_native_dispatch(root, proposal, original, key, dependency, brief_ref, result_path)
 
     def brief(segment, cid, current):
         scenes = [scene for scene in current.get('scenes', [])
@@ -3808,14 +3960,9 @@ def _validate_authorized_native_inputs(root, proposal, frozen, original, directo
             return approved_cache[key]
         if not proposal.get('generation_steps'):
             return []
-        own_steps = {step['id'] for step in proposal['generation_steps']
-                     if (step['segment_id'], step['component_id']) == key}
-        if not own_steps:
-            return []
         generations = _completed_generations(SimpleNamespace(job_dir=Path(root),
-            job_id=proposal.get('job_id')), proposal, targets={key})
-        approved_cache[key] = [ref for generation in generations if generation['step_id'] in own_steps
-                               for ref in generation['media']]
+            job_id=proposal.get('job_id')), proposal, targets={key}, include_shared=True)
+        approved_cache[key] = [ref for generation in generations for ref in generation['media']]
         return approved_cache[key]
 
     def source_assets(value, scene=None):
@@ -4107,10 +4254,11 @@ def validate_realization_draft(job, director, treatment, *, native_targets=None)
     return authorized
 
 
-def _completed_generations(job, proposal, *, targets=None):
+def _completed_generations(job, proposal, *, targets=None, include_shared=False):
     from . import generation_queue
     selected = [step for step in proposal['generation_steps']
-                if targets is None or (step['segment_id'], step['component_id']) in targets]
+                if targets is None or (step['segment_id'], step['component_id']) in targets
+                or (include_shared and any(_generation_step_feeds(step, key) for key in targets))]
     if not selected:
         return []
     queue = generation_queue.status(job.job_dir)

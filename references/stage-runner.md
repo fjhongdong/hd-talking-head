@@ -52,7 +52,7 @@ python3.12 <skill-root>/run.py run_stage --job-context <workspace>/job-context.j
 
 ## 正式合成
 
-从同一 Job 连续执行 `subtitles → preview → delivery`。字幕阶段使用本包的 TalkCraft 适配组件渲染深底白字卡片，根据剪后真实词钟点亮金色关键词；只高亮原声确实说出且符合间隔的已确认关键词。B-roll 字幕避开小窗，原生必带字幕的例外仍按 [原生调用合同](native-motion-call-contract.md) 处理。
+从同一 Job 连续执行 `subtitles → preview → delivery`。字幕阶段用本包的 TalkCraft 适配组件生成[统一口播字幕](subtitle-style-contract.md#统一口播字幕)，按剪后词钟分屏、按完整短语分行、按实际原话点亮已确认的关键词。B-roll 字幕避开小窗，原生必带字幕的例外仍按 [原生调用合同](native-motion-call-contract.md) 处理。
 
 预览阶段直接使用已确认分镜的成片时间显示右下角镜号。实际片头从第 01 镜计，正文字幕和原声按片头时长偏移。分镜里安排的 B-roll 对白由母片按正文帧钟生成与合成。发布使用正式预览文件。原生单段输出及手动试拼保存在 Job 内；正式合成缺少绑定或文件时，定位并修复受影响阶段，从 `run_stage` 续跑，复用已有合格产物。
 

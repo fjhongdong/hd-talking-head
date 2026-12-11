@@ -580,8 +580,12 @@ def _revision_selection_locks(selection, beats, job_dir, director, treatment):
         previous_numbering = proposal.get("numbering", {})
         latest_numbering = latest_proposal.get("numbering", {})
         current_rows = {row["row_id"] for rows in treatment.get("semantic_lists", {}).values() for row in rows}
+        instruction = revision["user_confirmation"]
+        reply = latest_receipt["user_confirmation"]
+        # The same revision instruction may be recorded with a separate usage reply.
+        # Its exact frozen plan and numbering still have to match the receipt.
         if (frozen_treatment.get("skill_selection", {}).get("revision_locks") != revision
-                or latest_receipt.get("user_confirmation") != revision["user_confirmation"]
+                or (reply != instruction and not reply.startswith(instruction + "\n"))
                 or any(latest_numbering.get(key) != value for key, value in previous_numbering.items())
                 or set(latest_numbering) != set(previous_numbering) | current_rows
                 or latest_proposal.get("numbering_scope_id") != proposal.get("numbering_scope_id")):
@@ -730,7 +734,7 @@ def _revision_selection_locks(selection, beats, job_dir, director, treatment):
     if any(key not in changes for key, beat in current.items()
            if beat.get("semantic_row_id") in changed_rows):
         raise ValueError("every changed adjustable component needs the user's selected candidate")
-    editable = {"components", "semantic", "visual_task", "overlay_action", "required_content"}
+    editable = {"components", "semantic", "visual_task", "overlay_action", "required_content", "visual_evidence"}
     for row_id, old_row in old_rows.items():
         after = new_rows[row_id]
         if row_id in changed_rows:

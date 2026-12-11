@@ -21,6 +21,8 @@ _MATTE_WIDTH, _MATTE_HEIGHT = 432, 768
 _MATTE_SCRIPT = PACKAGE_ROOT / "scripts/render_person_matte.swift"
 _DISPLAY_FONT = PACKAGE_ROOT / "vendor/adu-motion-video/assets/fonts/NotoSansSC.ttf"
 _HOLD_FRAMES = round(2.4 * FPS)
+_STROKE_VISIBILITY_TARGET = .70
+_COMPACT_MIN_GAIN = .06
 _NON_KEYWORDS = frozenset({"还有", "哪个", "这个", "那个", "现在", "已经", "就是", "然后", "可以", "需要", "怎么", "为什么"})
 _QUANTITY = re.compile(r"(?<![零〇一二两三四五六七八九十百千万亿\d])"
                        r"[零〇一二两三四五六七八九十百千万亿\d]+(?:小时|分钟|个月|次|遍|天|秒|件|份|年|倍)")
@@ -36,6 +38,7 @@ class Keyword:
     text: str
     start: int
     end: int
+    fit: str = "default"
 
 
 @dataclass(frozen=True)
@@ -115,7 +118,7 @@ def keyword_windows(visual_plan: dict, subtitle_plan: dict, *,
         for word in row["rear_keywords"]:
             windows.setdefault(row["segment_id"], []).append(Keyword(
                 word.get("display", word["text"]), word["start_frame"] - offset,
-                word["end_frame"] - offset,
+                word["end_frame"] - offset, word.get("fit", "default"),
             ))
     for entries in windows.values():
         entries.sort(key=lambda word: word.start)
@@ -208,22 +211,51 @@ def _inward_perspective(glyph: Image.Image, left: bool) -> Image.Image:
                            Image.Resampling.BICUBIC)
 
 
+def _stroke_regions(ink: np.ndarray, left: int, right: int) -> list[tuple[slice, slice, float]]:
+    """Keep character components independently visible even when most total ink survives."""
+    mid_x, mid_y = (left + right) // 2, ink.shape[0] // 2
+    total = float(ink[:, left:right].sum())
+    regions = []
+    for rows in (slice(0, mid_y), slice(mid_y, None)):
+        for columns in (slice(left, mid_x), slice(mid_x, right)):
+            mass = float(ink[rows, columns].sum())
+            if mass >= max(1.0, total * .08):
+                regions.append((rows, columns, mass))
+    return regions
+
+
 def _fit_perspective_pair(
     originals: list[Image.Image], crown: int, free: np.ndarray,
     person: np.ndarray, boards: np.ndarray, factor: int, *, felt: bool = False,
-) -> tuple[Image.Image, int, int] | None:
+    compact: bool = False,
+) -> tuple[Image.Image, int, int, float] | None:
     """Fit each character against its own side of the moving silhouette."""
     max_width = max(glyph.width for glyph in originals)
     max_height = max(glyph.height for glyph in originals)
     placements = []
-    sizes = ((.24, .302), (.225, .302), (.21, .302), (.196, .29), (.181, .277)) if felt else (
+    stroke_visibility = []
+    regular_sizes = ((.24, .302), (.225, .302), (.21, .302), (.196, .29), (.181, .277)) if felt else (
         (.30, .27), (.25, .29), (.20, .315), (.165, .323)
     )
+    centers = range(crown + 255, min(crown + 465, 1160), factor * 5)
+    if compact:
+        # Keep the ink next to the face where the silhouette is narrower than the shoulders.
+        center = max(round(HEIGHT * .388), crown + round(HEIGHT * .12))
+        centers = (min(center, 1150),)
     for index, original in enumerate(originals):
         left = index == 0
+        widths = (.22, .21, .20) if left else (.194, .175, .16, .148)
+        sizes = tuple((width, .21875) for width in widths) if compact else regular_sizes
         best = None
+        if felt and original.height * 2 < max_height:
+            # Keep a short glyph such as 一 at the same em scale as its neighbour;
+            # stretching its tight ink bounds to the full title height turns the stroke into a slab.
+            framed = Image.new("L", (original.width, max_height))
+            framed.paste(original, (0, (max_height - original.height) // 2))
+            original = framed
         for width_ratio, height_ratio in sizes:
-            width_scale = 1 if felt else original.width / max_width
+            relative_width = original.width / max_width
+            width_scale = 1 if felt and relative_width >= .55 else relative_width
             height_scale = 1 if felt else original.height / max_height
             glyph_width = round(WIDTH * width_ratio * width_scale / factor) * factor
             glyph_height = round(HEIGHT * height_ratio * height_scale / factor) * factor
@@ -236,14 +268,17 @@ def _fit_perspective_pair(
             inner_width = max(1, round(w * .45))
             inner = slice(w - inner_width, w) if left else slice(0, inner_width)
             inner_total = max(1, ink[:, inner].sum())
+            regions = _stroke_regions(ink, 0, w)
             for margin in (5, 9, 13):
                 x = margin if left else free.shape[1] - margin - w
-                for center_y in range(crown + 255, min(crown + 465, 1160), factor * 5):
+                for center_y in centers:
                     y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, center_y - glyph.height // 2) / factor)
                     area = np.s_[y:y + h, x:x + w]
                     shown = ink * free[area]
                     visible = shown.sum() / ink_total
                     inner_visible = shown[:, inner].sum() / inner_total
+                    weakest = min((shown[rows, cols].sum() / mass for rows, cols, mass in regions),
+                                  default=visible)
                     overlap = (ink * person[area]).sum() / ink_total
                     collision = (ink * boards[area]).sum() / ink_total
                     score = (visible + .85 * inner_visible + .16 * width_ratio / .30
@@ -252,11 +287,13 @@ def _fit_perspective_pair(
                     if felt:
                         # Favor the tall face and its inner strokes when fitting around hair.
                         score += 1.2 * inner_visible + 3.0 * height_ratio - .13 * min(1, overlap / .18)
+                    score += .75 * weakest
                     if best is None or score > best[0]:
-                        best = (score, glyph, x * factor, y * factor)
+                        best = (score, glyph, x * factor, y * factor, weakest)
         if best is None:
             return None
-        placements.append(best[1:])
+        placements.append(best[1:4])
+        stroke_visibility.append(best[4])
 
     x = min(glyph_x for _, glyph_x, _ in placements)
     y = min(top for _, _, top in placements)
@@ -265,7 +302,7 @@ def _fit_perspective_pair(
     ink = Image.new("L", (right - x, bottom - y))
     for glyph, glyph_x, top in placements:
         ink.paste(glyph, (glyph_x - x, top - y))
-    return ink, x, y
+    return ink, x, y, min(stroke_visibility)
 
 
 def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
@@ -303,7 +340,14 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
     originals = [_phrase_ink(token) for token in tokens]
     two_chinese = len(tokens) == 2 and all("\u3400" <= char <= "\u9fff" for char in tokens)
     if two_chinese or (felt and len(tokens) == 2):
-        placement = _fit_perspective_pair(originals, crown, free, person, boards, factor, felt=felt)
+        compact = key.fit == "compact"
+        pair = _fit_perspective_pair(originals, crown, free, person, boards, factor, felt=felt, compact=compact)
+        if pair is not None and two_chinese and not compact and pair[3] < _STROKE_VISIBILITY_TARGET:
+            narrower = _fit_perspective_pair(originals, crown, free, person, boards, factor,
+                                             felt=felt, compact=True)
+            if narrower is not None and narrower[3] >= pair[3] + _COMPACT_MIN_GAIN:
+                pair = narrower
+        placement = pair[:3] if pair is not None else None
     else:
         placement = _fit_group(originals, crown, free, person, boards, factor, felt=felt)
     if placement is None:
@@ -342,9 +386,9 @@ def _fit_group(
                 ink_width, ink_height = (math.ceil(dimension / factor) for dimension in shaped.size)
                 ink = np.asarray(shaped.resize((ink_width, ink_height), Image.Resampling.BILINEAR), dtype=np.float32)
                 ink_total = ink.sum()
-                ranges = [slice(round(left * ink_width / shaped.width), round(right * ink_width / shaped.width))
+                ranges = [(round(left * ink_width / shaped.width), round(right * ink_width / shaped.width))
                           for left, right in columns]
-                letter_totals = [max(1, ink[:, column].sum()) for column in ranges]
+                regions = [region for left, right in ranges for region in _stroke_regions(ink, left, right)]
                 last_y = min(1320 - shaped.height, crown + 465) // factor
                 top_margin = crown - 32 if felt else crown + 65
                 first_y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, top_margin) / factor)
@@ -357,8 +401,9 @@ def _fit_group(
                         visible = shown.sum() / ink_total
                         overlap = (ink * person[area]).sum() / ink_total
                         collision = (ink * boards[area]).sum() / ink_total
-                        letter_readability = min(shown[:, column].sum() / total
-                                                 for column, total in zip(ranges, letter_totals))
+                        letter_readability = min(
+                            (shown[rows, cols].sum() / mass for rows, cols, mass in regions), default=visible
+                        )
                         center_x = x * factor + shaped.width / 2
                         pose_shift = abs(center_y - (crown + 385)) / 540 + abs(center_x - WIDTH / 2) / WIDTH
                         depth = min(1, overlap / .24)

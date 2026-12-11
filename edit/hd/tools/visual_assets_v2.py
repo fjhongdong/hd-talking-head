@@ -416,6 +416,8 @@ def _segment_input_identity(plan: Mapping[str, Any], segment: Mapping[str, Any])
             )
         },
         "renderer_contract_version": segment_render.RENDERER_CONTRACT_VERSION,
+        **({"overlay_layout": segment_render.OVERLAY_LAYOUT_VERSION}
+           if segment["shot_recipe"]["composition"]["family"] == "aroll_with_overlay" else {}),
     })
 
 

@@ -22,6 +22,9 @@ TRANSITION_LABELS = {"continuous": "延续", "cut": "直接切", "match": "匹�
                      "motion": "动作接切", "occlusion": "遮挡揭示", "dissolve": "叠化"}
 REVEAL_DIRECTIONS = {"left": "从左侧揭开", "right": "从右侧揭开",
                      "up": "从顶部揭开", "down": "从底部揭开"}
+EVIDENCE_LABELS = {"claim": "画面要讲清的关系", "hero": "叙事主体",
+                   "start_state": "初态", "interaction": "实际作用",
+                   "result": "看得见的结果", "framing": "成片构图"}
 
 
 class StoryboardError(ValueError):
@@ -115,7 +118,7 @@ def _keyword_fields(raw, row):
     previous = row["start_frame"]
     for item in rear:
         if (not isinstance(item, dict) or not {"text", "start_frame", "end_frame"} <= set(item)
-                or set(item) - {"text", "display", "start_frame", "end_frame"}):
+                or set(item) - {"text", "display", "start_frame", "end_frame", "fit"}):
             raise StoryboardError("rear_keywords need exact text, start_frame and end_frame")
         text = item["text"]
         display = item.get("display", text)
@@ -123,6 +126,9 @@ def _keyword_fields(raw, row):
             raise StoryboardError("rear keyword text must be an exact spoken substring")
         if not isinstance(display, str) or not 2 <= len(display) <= 3:
             raise StoryboardError("rear keyword display must contain two or three characters")
+        if "fit" in item and (item["fit"] != "compact" or len(display) != 2
+                              or any(not "\u3400" <= char <= "\u9fff" for char in display)):
+            raise StoryboardError("compact rear keyword fit requires two Chinese characters")
         start = _integer(item["start_frame"], "rear keyword start")
         end = _integer(item["end_frame"], "rear keyword end")
         if not row["start_frame"] <= start < row["end_frame"] or start >= end or start < previous:
@@ -247,7 +253,7 @@ def set_director_beat_fields(selection, director):
             beat.setdefault("component_brief", component["brief"])
 
 
-def compile_storyboard(payload, speech, *, body_frames):
+def compile_storyboard(payload, speech, *, body_frames, reused_generation_steps=frozenset()):
     """Return deterministic native director/treatment and the approved full plan.
 
     `body_frames` comes from the approved edited media, never the final word.
@@ -389,6 +395,7 @@ def compile_storyboard(payload, speech, *, body_frames):
     _boundary_checks(rows)
     director = {"schema_version": 3, "segments": []}
     semantic = {"overlay": [], "broll": []}
+    evidence_by_scene = {}
     beats = []
     from .semantic_visual_plan import OVERLAY_ACTION_FIELDS, component_use, validate_semantic_lists
     for scene_id in used:
@@ -430,9 +437,24 @@ def compile_storyboard(payload, speech, *, body_frames):
             if row["rear_keywords"] and strategy.get("composition", {}).get("presenter_mode") != "full_frame":
                 raise StoryboardError("rear keywords require a full-frame presenter window")
         if refs:
+            if "visual_evidence" in scene:
+                label = f"{scene_id}.visual_evidence"
+                evidence = scene["visual_evidence"]
+                if (not isinstance(evidence, dict) or not EVIDENCE_LABELS.keys() <= evidence.keys()
+                        or evidence.keys() - EVIDENCE_LABELS.keys() - {"cue"}):
+                    raise StoryboardError(f"{label} needs claim, hero, start_state, interaction, result and framing")
+                evidence = {key: _text(value, f"{label}.{key}") for key, value in evidence.items()}
+                evidence_text = "\n".join(f"【{name}】{evidence[key]}" for key, name in EVIDENCE_LABELS.items())
+                if "cue" in evidence:
+                    evidence_text += f"\n【短提示与停留】{evidence['cue']}"
+                visual = f"{visual}\n{evidence_text}"
+                evidence_by_scene[scene_id] = evidence_text
+                grouped[0]["visual_evidence"] = evidence
             semantic_row = {"row_id": scene_id, "start_word": spoken[0]["start_word"], "end_word": spoken[-1]["end_word"],
                             "quote": "".join(row["quote"] for row in spoken), "semantic": description,
                             "visual_task": visual, "components": copy.deepcopy(refs)}
+            if "visual_evidence" in grouped[0]:
+                semantic_row["visual_evidence"] = grouped[0]["visual_evidence"]
             for field in ("overlay_action", "required_content"):
                 if field in scene:
                     semantic_row[field] = copy.deepcopy(scene[field])
@@ -482,6 +504,16 @@ def compile_storyboard(payload, speech, *, body_frames):
         if any(dep not in seen_steps for dep in step.get("depends_on", [])):
             raise StoryboardError("generation dependencies must reference earlier steps")
         seen_steps.add(step["id"])
+        evidence_text = evidence_by_scene.get(step["segment_id"])
+        arguments = step.get("arguments")
+        if (step["id"] not in reused_generation_steps and evidence_text and isinstance(arguments, dict)
+                and isinstance(arguments.get("prompt"), str) and arguments["prompt"].strip()):
+            # The model receives the same scene direction approved in the storyboard.
+            arguments["prompt"] += (
+                "\n\n按本次素材任务指定的阶段与画幅制作，采用下列场景依据。"
+                "动作表和近景沿用同一人物、道具与识别标记。短提示供排版留位；只有任务明确要求时才画字。\n"
+                + evidence_text
+            )
     style = payload.get("keyword_style", "plain")
     if style not in {"plain", "felt"}:
         raise StoryboardError("keyword_style must be plain or felt")
@@ -490,6 +522,8 @@ def compile_storyboard(payload, speech, *, body_frames):
     plan = {"schema_version": 1, "shot_numbering": SHOT_NUMBERING,
             "fps": FPS, "body_frames": body_frames, "duration_frames": offset + body_frames,
             "opening": opening, "rows": rows, "keyword_style": style}
+    if reused_generation_steps:
+        plan["reused_generation_steps"] = sorted(reused_generation_steps)
     dialogue = sorted((cue for row in rows for cue in row.get("dialogue_bubbles", [])),
                       key=lambda cue: cue["start_frame"])
     if any(a["end_frame"] > b["start_frame"] for a, b in zip(dialogue, dialogue[1:])):
@@ -529,7 +563,7 @@ def markdown(plan, numbered_component_rows, generation_steps, cost_note):
              "|---|---|---|---|---|---|---|---|"]
     offset = plan["opening"]["duration_frames"]
     visible = ([plan["opening"]] if offset else []) + plan["rows"]
-    seen, counted_steps = set(), set()
+    seen, counted_steps = set(), set(plan.get("reused_generation_steps", []))
     scene_shots = {}
     independent = {track["id"]: track for track in plan.get("overlay_tracks", [])}
     shot_labels = {row["shot_id"]: _shot_label(row) for row in plan["rows"]}
@@ -598,14 +632,22 @@ def markdown(plan, numbered_component_rows, generation_steps, cost_note):
             for cue in row.get("dialogue_bubbles", [])
         ]
         picture_type = row["type"] if row["kind"] == "speech" else ("无声片头" if row["kind"] == "opening" else "无声尾段")
+        evidence = row.get("visual_evidence")
+        action = ""
+        if evidence:
+            action = (f"<br>看{evidence['hero']}。{evidence['start_state']} → {evidence['interaction']} → {evidence['result']}"
+                      f"<br>构图｜{evidence['framing']}")
+            if "cue" in evidence:
+                highlights.append("短提示与停留｜" + evidence["cue"])
         values = (_shot_label(row), _time(final_start, final_end), row.get("display_quote") or row.get("quote") or "无口播",
                   "、".join(row["keywords"]) or "—", picture_type + "：" + row["picture"] +
                   ("<br>贴片：" + row["overlay"] if row.get("overlay") else "") +
-                  "".join("<br>" + note for note in sticker_notes) + "<br>空间与景深：" + row["depth"],
+                  action + "".join("<br>" + note for note in sticker_notes) + "<br>空间与景深：" + row["depth"],
                   "<br>".join([row["screen"], row["audio"], *highlights, *dialogue]), transition_text, "<br>".join(route))
         lines.append("| " + " | ".join(_cell(value) for value in values) + " |")
-    images = sum(step["purpose"] == "image" for step in generation_steps)
-    videos = sum(step["purpose"] == "video" for step in generation_steps)
+    reused = set(plan.get("reused_generation_steps", []))
+    images = sum(step["purpose"] == "image" and step["id"] not in reused for step in generation_steps)
+    videos = sum(step["purpose"] == "video" and step["id"] not in reused for step in generation_steps)
     lines += ["", f"正文新增生成计划：图片 {images} 次，视频 {videos} 次。",
               "生成费用说明：" + _text(cost_note, "cost_note"), ""]
     return "\n".join(lines)

@@ -249,7 +249,7 @@ def run_visual_direction(job_dir: Path, project: Path, director_brief: Path | No
 
 def run_storyboard(job_dir: Path, project: Path, source: object, reviewed_visual_text=None,
                    *, compile_only: bool = False) -> dict:
-    from edit.hd.tools import contract_artifacts, motion_capabilities, state, storyboard, visual_plan
+    from edit.hd.tools import contract_artifacts, motion_capabilities, state, storyboard, visual_confirmation, visual_plan
 
     job = state.load_job(job_dir)
     if source is None:
@@ -272,7 +272,23 @@ def run_storyboard(job_dir: Path, project: Path, source: object, reviewed_visual
         raise ValueError('storyboard requires the approved edited speech clock')
     timeline = _json(visual_plan._approved_artifact(
         job, 'edit_structure', '06-edit-structure/timeline-map.json'))
-    compiled = storyboard.compile_storyboard(payload, speech, body_frames=round(timeline['output_duration'] * 24))
+    reused = payload.get('reuse_generation_steps', [])
+    if reused:
+        stage = job.stages['visual_direction']
+        lineage = [{k: record[k] for k in ('path', 'sha256', 'bytes')} for record in stage['lineage']
+                   if record['path'].endswith('/' + visual_confirmation.MAPPING)]
+        if (stage['status'] != 'needs_revision' or len(lineage) != 1 or not isinstance(reused, list)
+                or any(not isinstance(step_id, str) for step_id in reused) or len(set(reused)) != len(reused)):
+            raise ValueError('generation reuse requires unique step IDs and the current scoped revision')
+        mapping = _json(visual_confirmation._exact(job.job_dir, lineage[0]))
+        _, prior = visual_confirmation._validate_source(job.job_dir, mapping['source_approval'], job_id=job.job_id)
+        completed = {item['step_id'] for item in visual_confirmation._completed_generations(job, prior)}
+        previous_steps = {step['id']: step for step in prior['generation_steps']}
+        proposed_steps = {step['id']: step for step in visual_confirmation._steps(payload.get('production', {}))}
+        if any(step_id not in completed or proposed_steps.get(step_id) != previous_steps[step_id] for step_id in reused):
+            raise ValueError('generation reuse requires an exact completed step from the previous storyboard')
+    compiled = storyboard.compile_storyboard(payload, speech, body_frames=round(timeline['output_duration'] * 24),
+                                             reused_generation_steps=frozenset(reused))
     directory = job.job_dir / '07-visual-confirmation' / 'storyboard-drafts' / contract_artifacts.sha256_json(payload)[:16]
     directory.mkdir(parents=True, exist_ok=True)
     director_path, treatment_path = (directory / 'director.json', directory / 'treatment.json')
@@ -550,6 +566,14 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
     frozen_treatment = confirmation._read(confirmation._exact(job.job_dir, inputs['treatment']))
     handoffs = confirmation._semantic_handoffs(frozen_treatment, authorized['payload']['source'])
     segments_by_id = {segment['segment_id']: segment for segment in draft['segments']}
+    scene_order = sorted(draft['segments'], key=lambda segment: segment['start'])
+    previous_scenes = {current['segment_id']: previous['segment_id']
+                       for previous, current in zip(scene_order, scene_order[1:])}
+    evidence_by_scene = {}
+    for (sid, _), handoff in handoffs.items():
+        row = handoff['semantic_row']
+        if row.get('visual_evidence'):
+            evidence_by_scene.setdefault(sid, {})[row['row_id']] = row
     storyboard = (confirmation.load_approved_storyboard(job, authorization=authorized)
                   if 'storyboard' in inputs else None)
     dialogue_by_scene = {}
@@ -557,6 +581,14 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
         if cues := row.get('dialogue_bubbles'):
             dialogue_by_scene.setdefault(row['segment_id'], []).extend(cues)
     for (sid, cid), handoff in handoffs.items():
+        if evidence := handoff['semantic_row'].get('visual_evidence'):
+            direction = {'visual_evidence': copy.deepcopy(evidence)}
+            previous_rows = evidence_by_scene.get(previous_scenes.get(sid), {})
+            if len(previous_rows) == 1:
+                row = next(iter(previous_rows.values()))
+                direction['previous_scene'] = {'semantic_row_id': row['row_id'], 'quote': row['quote'],
+                                               'visual_evidence': copy.deepcopy(row['visual_evidence'])}
+            handoff['production_direction'] = direction
         if sid in dialogue_by_scene:
             handoff['parent_dialogue'] = dialogue_by_scene[sid]
         segment = segments_by_id[sid]
@@ -637,6 +669,22 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
                     dependency_blocked.add(key)
                     unfinished.add(key)
     portrait_design = _portrait_design() if handoffs else {}
+    evidence_instruction = (
+        ' Start production from production_direction.visual_evidence: make claim visible through hero, '
+        'start_state, interaction and result, using the approved framing. Use cue only when supplied; '
+        'do not turn the full claim into a caption. Design the actual start, contact/change and landed '
+        'poses before authoring or preparing image frames, and hold the result at the spoken cue. '
+        'Set the hero and deciding detail at their real relative scale on the final phone canvas; '
+        'if context makes the detail too small, show the action then close in on that same object. '
+        'Attach approved short labels to the physical object or immediately beside its visible detail. '
+        'Use solid high-contrast lettering at portrait_design target sizes, widen the label surface '
+        'instead of shrinking its type, and keep type clear of material texture. On the smoky overlay '
+        'backing use light lettering, or give dark lettering a solid light inset. '
+        'For a fixed route, keep its native geometry and action and fill only the approved '
+        'expression_basis.content slots; realize the planned meaning within that actual capability. '
+        'For an authored route, compose the scene and poses within its real native workflow and supplied '
+        'layout constraints. Use production_direction.previous_scene only to preserve shared people, '
+        'objects, colors and materials across the cut; let the current claim determine framing and action.')
     creative_context = (
         'Use semantic_row as the confirmed task: preserve its quote, meaning, visible subject, relationship '
         'or change, and every required_content item. Fill the selected fixed route\'s approved content slots '
@@ -709,6 +757,8 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
         segment = segments_by_id[sid]
         action['portrait_design'] = portrait_design
         action.update(_visual_layout_requirements(segment))
+        if 'production_direction' in action:
+            action['next'] += evidence_instruction
         binding = segment.get('bindings', {}).get(cid, {})
         if 'overlay_group_target' in action:
             action['next'] += (
@@ -739,6 +789,9 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
                     action.update(handoffs[key])
                     action['portrait_design'] = portrait_design
                     action['next'] = (action.get('next', '') + ' ' + creative_context).strip()
+                    if 'production_direction' in action:
+                        action.update(_visual_layout_requirements(segments_by_id[key[0]]))
+                        action['next'] += evidence_instruction
             except (ValueError, OSError, KeyError, TypeError, RuntimeError) as error:
                 invalid.add(key)
                 errors.append({'segment_id': key[0], 'component_id': key[1], 'error': str(error)})
@@ -763,11 +816,30 @@ def resume_visual_direction(job, project: Path, payload: dict | None = None) -> 
                                   '关键文字落在对应物件的可见面，按口播在落定画面显示为实色并留出停留。'
                                   '首尾帧及运动范围都把关键信息布置在 portrait_content_top_px 以下。'
                                   '关键道具或屏内证据太小时，沿同一对象切近景，减少重复小字。')
+            if direction := handoffs[key].get('production_direction'):
+                candidate['production_direction'] = copy.deepcopy(direction)
+                candidate['next'] += evidence_instruction
     if actions or candidates or pending or errors or any((item or {}).get('status') != 'completed' for item in steps.values()):
         response = _summary(job, 'visual_direction', actions=actions, errors=errors,
             next='宿主可并行执行所列就绪项；错误项及其依赖暂停，回传生成结果或 realization 后继续。无需用户再次确认。')
         contract_artifacts.canonical_json_bytes(response)
-        return generation_channels.issue_actions(job, candidates, response, account_limit=data.get('account_limit'))
+        # Tool issuance keeps paid arguments exact; scene direction belongs to returned action copies.
+        generation_handoffs = {}
+        for step in proposal['generation_steps']:
+            key = (step['segment_id'], step['component_id'])
+            if key in handoffs and 'production_direction' in handoffs[key]:
+                generation_handoffs[step['id']] = {
+                    'production_direction': copy.deepcopy(handoffs[key]['production_direction']),
+                    'portrait_design': portrait_design,
+                    **_visual_layout_requirements(segments_by_id[key[0]])}
+        contract_artifacts.canonical_json_bytes(generation_handoffs)
+        result = generation_channels.issue_actions(job, candidates, response, account_limit=data.get('account_limit'))
+        for index, issued in enumerate(result['actions']):
+            if (issued.get('action') == 'submit'
+                    and issued.get('step_id') in generation_handoffs):
+                result['actions'][index] = {**issued, **generation_handoffs[issued['step_id']],
+                    'next': (issued.get('next', '') + evidence_instruction).strip()}
+        return result
     # Recheck the complete realization only at the final join.
     confirmation.validate_realization_draft(job, draft, scene_plan)
     # Join once: no partial realization may enter compilation or final mapping.

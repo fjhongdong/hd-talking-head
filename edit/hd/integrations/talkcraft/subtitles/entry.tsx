@@ -1,10 +1,10 @@
 import React from 'react';
 import {Composition, registerRoot} from 'remotion';
-import {Subtitles, SUBTITLE_CARD_METRICS, SUBTITLE_STANDARD_WIDTH, SUBTITLE_TEXT_STYLE, subtitleFontSize} from './Subtitles';
+import {Subtitles, SUBTITLE_CARD_METRICS, SUBTITLE_STANDARD_WIDTH, SUBTITLE_TEXT_STYLE} from './Subtitles';
 import type {SubtitleInput} from './types';
 import {lineUnits} from './line-units.mjs';
 
-const validateNarrowWords = async (cues: SubtitleInput['cues']) => {
+const validateLineCapacity = async (cues: SubtitleInput['cues']) => {
   if (!cues.length) return;
   const probe = document.createElement('span');
   Object.assign(probe.style, {
@@ -21,15 +21,10 @@ const validateNarrowWords = async (cues: SubtitleInput['cues']) => {
       if (cue.native_caption) continue;
       const available = (cue.placement === 'standard' ? SUBTITLE_STANDARD_WIDTH : cue.width)
         - 2 * (SUBTITLE_CARD_METRICS.paddingX + SUBTITLE_CARD_METRICS.borderWidth);
-      probe.style.fontSize = `${subtitleFontSize(cue)}px`;
-      if (cue.long_keyword) {
-        probe.textContent = cue.text;
-        if (probe.getBoundingClientRect().width > available + 0.01) {
-          throw new Error(`[TALKCRAFT_SUBTITLES_INVALID] ${cue.cue_id}: complete long keyword does not fit subtitle content width`);
-        }
-      }
-      if (cue.placement === 'standard') continue;
-      for (const unit of lineUnits(cue.text, cue.emphasis)) {
+      const units = cue.line_break === undefined
+        ? lineUnits(cue.text, cue.emphasis, cue.protected_phrases)
+        : [{start: 0, end: cue.line_break}, {start: cue.line_break, end: cue.text.length}];
+      for (const unit of units) {
         probe.textContent = cue.text.slice(unit.start, unit.end);
         if (probe.getBoundingClientRect().width > available + 0.01) {
           throw new Error(`[TALKCRAFT_SUBTITLES_INVALID] ${cue.cue_id}: complete word at ${unit.start}:${unit.end} does not fit subtitle content width`);
@@ -53,7 +48,7 @@ export const RemotionRoot: React.FC = () => (
     width={1080}
     height={1920}
     calculateMetadata={async ({props}) => {
-      await validateNarrowWords(props.cues);
+      await validateLineCapacity(props.cues);
       return {
         durationInFrames: props.canvas.frames,
         fps: props.canvas.fps,

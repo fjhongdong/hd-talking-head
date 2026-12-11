@@ -98,6 +98,7 @@ class CheckOnlyStageTests(unittest.TestCase):
                 self.assertEqual(native_action['proposal'], authorized['payload']['source'])
                 self.assertTrue(native_action['next'].startswith('Execute the original native workflow.'))
                 self.assertEqual(native_action['semantic_row'], semantic)
+                self.assertNotIn('production_direction', native_action)
                 self.assertEqual(native_action['overlay_action'], semantic['overlay_action'])
                 self.assertEqual(native_action['overlay_labels'], ['组队放大'])
                 self.assertEqual(native_action['overlay_local_timing'],
@@ -127,6 +128,79 @@ class CheckOnlyStageTests(unittest.TestCase):
                 self.assertEqual(result['errors'], [{'segment_id': 'seg-001', 'component_id': 'ready',
                                                     'error': 'stale prepared brief'}])
                 finalize.assert_not_called()
+
+    def test_visual_evidence_reaches_first_native_and_image_dispatch_without_rewriting_inputs(self):
+        from edit.hd.tools import visual_confirmation as confirmation, generation_channels, generation_queue
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            job = SimpleNamespace(job_dir=root, stages={'visual_direction': {'artifacts': []}})
+            evidence = {'claim': '旧介绍复用到新页', 'hero': '介绍纸条', 'start_state': '旧页有纸条，新页留空',
+                        'interaction': '复制纸条并放入新页', 'result': '两页各有一张介绍',
+                        'framing': '两页同框，落定后看新页近景', 'cue': '直接用'}
+            rows = [{'row_id': sid, 'quote': '已有的介绍可以直接用。', 'semantic': '复用已有介绍',
+                     'visual_task': '让原介绍进入新页', 'visual_evidence': copy.deepcopy(evidence),
+                     'components': [{'segment_id': sid, 'component_id': 'main'}]}
+                    for sid in ('previous', 'current')]
+            rows[0]['visual_evidence']['claim'] = '旧页已有介绍'
+            rows[0]['visual_evidence'].pop('cue')
+            director = {'segments': [{'segment_id': sid, 'start': index * 2, 'end': index * 2 + 2,
+                'bindings': {'main': {'producer_type': 'dependency', 'dependency_id': 'fixture'}},
+                'visual_strategy': {'mode': 'single', 'composition': {'family': 'single_full_frame',
+                    'presenter_mode': 'hidden'}, 'components': [{'component_id': 'main', 'kind': 'code_generated'}]}}
+                for index, sid in enumerate(('previous', 'current'))]}
+            treatment = {'semantic_lists': {'broll': rows}, 'scenes': []}
+            for name, value in (('director', director), ('treatment', treatment)):
+                (root / (name + '.json')).write_text(json.dumps(value))
+            frozen_bytes = (root / 'treatment.json').read_bytes()
+            step = {'id': 'image', 'segment_id': 'current', 'component_id': 'main'}
+            authorized = {'source': {'inputs': {
+                name: confirmation._record(root, root / (name + '.json')) for name in ('director', 'treatment')},
+                'generation_steps': [step]}, 'payload': {'source': {'path': 'proposal.json'}}}
+            arguments = {'prompt': '已确认的原始提示词'}
+            original_arguments = copy.deepcopy(arguments)
+            issued = {'action': 'submit', 'step_id': 'image', 'arguments': arguments,
+                      'request_id': 'paid-original', 'claim_token': 'original-token'}
+            native = {'action': 'run_native_skill', 'dependency_id': 'fixture',
+                      'brief_path': str(root / 'native.json'), 'brief_sha256': 'a' * 64}
+            candidate = {'action': 'prepare_template_inputs', **step, 'step_id': step['id'], 'next': '准备首尾帧。'}
+            candidate.pop('id')
+            def issue(_job, candidates, response, **_kwargs):
+                response['actions'].extend([*candidates, issued])
+                return response
+            with mock.patch.object(confirmation, 'validate_visual_authorization', return_value=authorized), \
+                 mock.patch.object(confirmation, 'validate_realization_draft'), \
+                 mock.patch.object(confirmation, '_validate_authorized_native_inputs'), \
+                 mock.patch.object(confirmation, 'unprepared_template_targets', return_value=set()), \
+                 mock.patch.object(confirmation, 'generation_actions', return_value=[candidate]), \
+                 mock.patch.object(confirmation, 'generation_item', return_value=('image', {'status': 'completed'})), \
+                 mock.patch.object(confirmation, 'freeze_native_dispatch'), \
+                 mock.patch.object(generation_queue, 'status', return_value={'items': {}}), \
+                 mock.patch.object(generation_channels, 'issue_actions', side_effect=issue), \
+                 mock.patch.object(run_stage, '_validate_prepared_native_inputs'), \
+                 mock.patch.object(run_stage, 'pending_native_actions', side_effect=lambda j, d, t:
+                     [native.copy()] if d['segments'][0]['segment_id'] == 'current' else []), \
+                 mock.patch.object(run_stage, '_summary', side_effect=lambda j, s, **kw: kw):
+                result = run_stage.resume_visual_direction(job, PROJECT)
+            self.assertEqual((root / 'treatment.json').read_bytes(), frozen_bytes)
+            self.assertNotIn('production_direction', treatment['semantic_lists']['broll'][1])
+            self.assertNotIn('production_direction', issued)
+            self.assertEqual(issued['arguments'], original_arguments)
+            self.assertCountEqual([action['action'] for action in result['actions']],
+                                  ['run_native_skill', 'prepare_template_inputs', 'submit'])
+            for action in result['actions']:
+                self.assertEqual(action['production_direction'], {'visual_evidence': evidence,
+                    'previous_scene': {'semantic_row_id': 'previous', 'quote': rows[0]['quote'],
+                                       'visual_evidence': rows[0]['visual_evidence']}})
+                self.assertEqual(action['portrait_design']['canvas'], run_stage._portrait_design()['canvas'])
+                self.assertIn('parent_subtitle_layout', action)
+                self.assertIn('fixed route', action['next'])
+                self.assertIn('solid light inset', action['next'])
+            submitted = next(action for action in result['actions'] if action['action'] == 'submit')
+            self.assertEqual(submitted['arguments'], original_arguments)
+            self.assertEqual(submitted['claim_token'], issued['claim_token'])
+            result['actions'][0]['production_direction']['visual_evidence']['hero'] = 'changed copy'
+            self.assertEqual(rows[1]['visual_evidence']['hero'], '介绍纸条')
+            json.dumps(result)
 
     def test_scripts_only_api_reaches_job_error_from_an_unrelated_directory(self):
         import subprocess

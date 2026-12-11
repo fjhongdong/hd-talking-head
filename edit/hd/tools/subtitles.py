@@ -14,6 +14,7 @@ import select
 import stat
 import subprocess
 import time
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -1293,8 +1294,14 @@ def _split_words_for_box(
     font_path: Path,
     cue_type: str,
     layout_cache: dict[tuple[object, ...], bool] | None = None,
+    *,
+    fit_interval: Callable[[int, int, int], bool] | None = None,
 ) -> list[list[dict[str, object]]]:
     cache = {} if layout_cache is None else layout_cache
+    def fits_interval(left: int, right: int) -> bool:
+        if fit_interval is not None:
+            return fit_interval(left, right, 2)
+        return _word_interval_fits(words, left, right, box, font_path, cue_type, cache)
     chunks: list[list[dict[str, object]]] = []
     left = 0
     while left < len(words):
@@ -1302,9 +1309,7 @@ def _split_words_for_box(
         best = left
         while low <= high:
             right = (low + high) // 2
-            if _word_interval_fits(
-                words, left, right, box, font_path, cue_type, cache,
-            ):
+            if fits_interval(left, right):
                 best = right
                 low = right + 1
             else:
@@ -1399,6 +1404,7 @@ def _partition_subtitle_words(
     protected_boundaries: set[int],
     layout_cache: dict[tuple[object, ...], bool],
     long_keyword_intervals: set[tuple[int, int]] | None = None,
+    fit_interval: Callable[[int, int, int], bool] | None = None,
 ) -> list[list[dict[str, object]]]:
     def has_sample(chunk: list[dict[str, object]]) -> bool:
         return _chunk_has_sample_frame(
@@ -1427,6 +1433,13 @@ def _partition_subtitle_words(
         text = "".join(str(word["text"]) for word in words[start:end])
         return _font_text_width(str(font_path), 48, text) + 2 * len(text) <= box["width"] - 86
 
+    def fits_interval(left: int, right: int, lines: int = 2) -> bool:
+        if fit_interval is not None:
+            return fit_interval(left, right, lines)
+        if lines == 1:
+            return fits_line(left, right)
+        return _word_interval_fits(words, left, right, box, font_path, cue_type, layout_cache)
+
     for left, right in zip(clause_stops, clause_stops[1:]):
         if (right == word_count or left in protected_boundaries or right in protected_boundaries
                 or glyph_prefix[right] - glyph_prefix[left] <= _CUE_TARGET_MAX
@@ -1435,8 +1448,11 @@ def _partition_subtitle_words(
                 or round(1000 * (float(words[right]["start"]) - float(words[right - 1]["end"]))) < 200
                 or not has_sample(words[left:right]) or not has_sample(words[right:])):
             continue
-        fits = fits_line(left, right) and box["height"] >= 88
-        if not fits and box["height"] >= 146:
+        if fit_interval is not None:
+            fits = fits_interval(left, right)
+        else:
+            fits = fits_line(left, right) and box["height"] >= 88
+        if fit_interval is None and not fits and box["height"] >= 146:
             fits = any(
                 boundary not in protected_boundaries
                 and not str(words[boundary]["text"]).startswith(tuple("，,、。；;：:！？!?\"'”’）)】》」』"))
@@ -1473,9 +1489,7 @@ def _partition_subtitle_words(
                     if any(start == left and end > right for start, end in extended_intervals):
                         continue
                     break
-            if _word_interval_fits(
-                words, left, right, box, font_path, cue_type, layout_cache,
-            ):
+            if fits_interval(left, right):
                 candidate = words[left:right]
                 eligible_ends[left].append((
                     right, glyph_count, has_sample(candidate),
@@ -1584,9 +1598,7 @@ def _partition_subtitle_words(
                            for count, interval in zip(counts, ((left, boundary), (boundary, right))))):
                 continue
             if not all(
-                _word_interval_fits(words, start, end, box, font_path,
-                                    cue_type, layout_cache)
-                and has_sample(words[start:end])
+                fits_interval(start, end) and has_sample(words[start:end])
                 for start, end in ((left, boundary), (boundary, right))
             ):
                 continue
@@ -1608,10 +1620,7 @@ def _partition_subtitle_words(
         for index in range(len(cuts) - 1)
     ]
     if not all(
-        _word_interval_fits(
-            words, cuts[index], cuts[index + 1], box, font_path, cue_type,
-            layout_cache,
-        ) and has_sample(chunk)
+        fits_interval(cuts[index], cuts[index + 1]) and has_sample(chunk)
         for index, chunk in enumerate(partition)
     ):
         raise _fail()

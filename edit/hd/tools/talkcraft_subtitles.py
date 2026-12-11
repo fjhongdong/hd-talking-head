@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unicodedata
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -22,7 +23,13 @@ UPSTREAM_SHA256 = "fee88ad65d35422220fddf56c9de9efeeee85a9c28a2ca6122dcc0bfadf42
 CARD_LEFT = 80
 CARD_MIN_WIDTH = 436
 CARD_MAX_WIDTH = 640
+STANDARD_CARD_WIDTH = 920
 AVATAR_GAP = 8
+CAPTION_FONT_SIZE = 72
+CAPTION_LETTER_SPACING = 2
+CAPTION_HORIZONTAL_INSET = 42
+CAPTION_VERTICAL_INSET = 30
+CAPTION_LINE_HEIGHT = 80
 
 
 class TalkCraftSubtitleError(ValueError):
@@ -59,15 +66,38 @@ def _utf16_length(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
+def caption_text_and_offsets(text: str) -> tuple[str, list[int]]:
+    """Remove sentence punctuation while retaining offsets into the displayed text."""
+    buffer: list[str] = []
+    offsets = [0]
+    for index, char in enumerate(text):
+        if unicodedata.category(char).startswith("P"):
+            before = text[index - 1] if index else ""
+            after = text[index + 1] if index + 1 < len(text) else ""
+            numeric = before.isdigit() and after.isdigit()
+            ascii_term = before.isascii() and before.isalnum() and after.isascii() and after.isalnum()
+            if not ((numeric and char in ".,:，．：") or (ascii_term and char in ".-_/'’")):
+                char = " " if char in "，,、。；;：:！？!?…—" else ""
+        if char and (not char.isspace() or (buffer and buffer[-1] != " ")):
+            buffer.append(" " if char.isspace() else char)
+        offsets.append(len(buffer))
+    display = "".join(buffer).rstrip()
+    return display, [min(offset, len(display)) for offset in offsets]
+
+
+def caption_text(text: str) -> str:
+    return caption_text_and_offsets(text)[0]
+
+
 def _cue_position(cue: Mapping[str, Any]) -> dict[str, Any]:
     face = cue.get("safe_zones", {}).get("face")
     if face is None:
         return {"placement": "standard", "bottom": 350}
     box = cue.get("box")
-    if box is None or type(box.get("width")) is not int or not CARD_MIN_WIDTH <= box["width"] <= CARD_MAX_WIDTH:
+    if box is None or type(box.get("width")) is not int or not CARD_MIN_WIDTH <= box["width"] <= STANDARD_CARD_WIDTH:
         raise TalkCraftSubtitleError("B-roll subtitle needs an actual card box")
     center_y = face["y"] + face["height"] / 2
-    if (box["x"] + box["width"] + AVATAR_GAP <= face["x"]
+    if (box["width"] <= CARD_MAX_WIDTH and box["x"] + box["width"] + AVATAR_GAP <= face["x"]
             and abs(box["y"] + box["height"] / 2 - center_y) <= 0.5):
         return {"placement": "beside_avatar", "width": box["width"], "center_y": center_y}
     return {"placement": "reserved", "width": box["width"],
@@ -75,13 +105,17 @@ def _cue_position(cue: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def cue_input(cue: Mapping[str, Any], chunk: list[dict[str, object]], *,
-              long_keyword: bool = False) -> dict[str, Any]:
+              long_keyword: bool = False, line_break: int = 0,
+              protected_phrases: tuple[str, ...] = ()) -> dict[str, Any]:
     """Keep real word intervals; never distribute a word's duration over its glyphs."""
     raw = "".join(str(word["text"]) for word in chunk)
     text = str(cue["text"])
     if not text or not raw.endswith(text):
         raise TalkCraftSubtitleError("subtitle text does not match its word group")
     dropped = len(raw) - len(text)
+    display, offsets = caption_text_and_offsets(text)
+    if not display:
+        raise TalkCraftSubtitleError("subtitle cue has no spoken display text")
     cursor = 0
     words = []
     for word in chunk:
@@ -89,28 +123,34 @@ def cue_input(cue: Mapping[str, Any], chunk: list[dict[str, object]], *,
         left, right = max(cursor, dropped) - dropped, end_cursor - dropped
         start = max(float(cue["start"]), float(word["start"]))
         end = min(float(cue["end"]), float(word["end"]))
-        if right > left:
+        if right > left and display[offsets[left]:offsets[right]].strip():
             if end <= start:
                 raise TalkCraftSubtitleError("subtitle word falls outside its cue")
             words.append({"start": start, "end": end,
-                          "text_start": _utf16_length(text[:left]),
-                          "text_end": _utf16_length(text[:right])})
+                          "text_start": _utf16_length(display[:offsets[left]]),
+                          "text_end": _utf16_length(display[:offsets[right]])})
         cursor = end_cursor
     emphasis = None
     if cue["emphasis_words"]:
         keyword = cue["emphasis_words"][0]
         offset = text.index(keyword)
-        left = _utf16_length(text[:offset])
-        right = left + _utf16_length(keyword)
+        left = _utf16_length(display[:offsets[offset]])
+        right = left + _utf16_length(caption_text(keyword))
         hits = [word for word in words
                 if word["text_start"] < right and word["text_end"] > left]
         if not hits:
             raise TalkCraftSubtitleError("approved emphasis has no source word timing")
         emphasis = {"text_start": left, "text_end": right,
                     "start": hits[0]["start"], "end": hits[-1]["end"]}
+    phrases = list(dict.fromkeys(
+        visible for phrase in protected_phrases
+        if (visible := caption_text(phrase)) and visible in display
+    ))
     return {"cue_id": cue["id"], "start": cue["start"], "end": cue["end"],
-            "text": text, "words": words, "emphasis": emphasis,
-            "long_keyword": long_keyword, **_cue_position(cue)}
+            "text": display, "words": words, "emphasis": emphasis,
+            "long_keyword": long_keyword, **_cue_position(cue),
+            **({"line_break": _utf16_length(display[:offsets[line_break]])} if line_break else {}),
+            **({"protected_phrases": phrases} if phrases else {})}
 
 
 def renderer_input(plan: Mapping[str, Any], cues: list[dict[str, Any]]) -> dict[str, Any]:
