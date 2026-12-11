@@ -2,7 +2,7 @@
  "files": {
   ".gitignore": "5ed99062e7bab76490f005602475aa6ba7af7afbf3b2ed8a23de0176c31e81fb",
   "README.md": "e41fabd77e61bfd9bc237710730e22967cb4bac947bd0a165d5eaa90a2ac5ddc",
-  "SKILL.md": "831793a351b9401fca461a1d55e2ad30e7e24fea290dfe3e552fc483c99a24d5",
+  "SKILL.md": "63dec1cff2ba1f1b424705e6e4f56cea5afe8eec7c9bcde8075ecf7b09416615",
   "agents/openai.yaml": "3941101af9703a7701e912717706999600c2443c7c12f22be2dae58b0055da6c",
   "archives/runtime/talkcraft-aroll-overlay.part-000": "7eaa4d2f2a7712d71365e5ca376f2490e007db08c658472a58e8053286baa457",
   "archives/runtime/talkcraft-runtime.part-000": "bac9162e71f60b1c202f9232d201ff1fba8292a3ad7afdfa2a23528cc25e73c9",
@@ -3040,7 +3040,7 @@
   "references/runtime-deployment.md": "f45106750032eb4dfac133cb5ca8f8b0f5ec951251a5a0651b84118429140fe3",
   "references/semantic-motion.md": "90986693e88e4f21d25a495c82b6679d95828af7fe662b75a941159bc3d4132e",
   "references/stage-contracts.md": "a3612bb89f128deedcf0e322f74ff84eb58e01b3b6f4807d19c599ecf0931585",
-  "references/stage-runner.md": "ea9ca361f68df0000dc219ed144f8e9af9cdc0ebd6733de0b982a8b314419f9b",
+  "references/stage-runner.md": "cb3315a688942651d8ff1af1daf1f00c50e411264f4b255123fa3ecec2ee8c62",
   "references/storyboard-contract.md": "7b3262860203ae6cef8f2664bbb1f92ca1396a845fc027092451c09744a1d6c5",
   "references/subtitle-style-contract.md": "2c4a0c801b6f35496a5db784616c52b0ee8ed7ca0c8f5e2b091e0b06475ff779",
   "references/sweety-handdraw-video-native-source.json": "ea4ed3584886ace9ed79a699bbcafc1a492f79844d70d3ecaf33f09da97cc1db",
@@ -8319,6 +8319,6 @@
   "vendor/whiteboard-video-engine/tools/lineart/run_anime2sketch.py": "cd6e7dc96c3d0b984ca8c71dffac8a4501e73435c7bf3c64c2c6ff48d394d918",
   "vendor/whiteboard-video-engine/tools/lineart/run_informative_drawings.py": "d1a571fa61b72e316633b7e616db732c90f892e850ea024607d17c639360bfef"
  },
- "release_id": "2026-12-11-unified-spoken-subtitles-v1",
+ "release_id": "2026-12-11-confirmed-film-auto-export-v1",
  "schema_version": 1
 }

@@ -19,7 +19,7 @@ description: 将用户提供的口播视频和文稿整理、剪辑、制作视�
 2. 按[八列全片分镜](references/storyboard-contract.md)编排。一句实际口播一行，实际片头从第 01 镜计，独立尾段继续编号。先安排贴片、身后大字和 B-roll。对每处动效先用 `visual_evidence` 定下[观众能看见的关系](references/visual-quality-contract.md#先把关系画出来)。贴片在分镜写清哪个对象如何被作用，以及动作结束后观众能看见什么结果，再选能做到这组动作的原生渠道与模板。连续 B-roll 与贴片在起始镜写覆盖范围，后续镜写本句承接或变化。主画面切换时要保留的贴片使用独立层，给出入场和退场时间。每镜明确关键词、屏显、节奏及接下一镜的方式。
 3. 封面实图完成前即可用 `run.py run_stage --storyboard` 编译制作输入，把返回的 `storyboard_markdown` 八列全表和表尾用量直接发在当前聊天确认。确认后立即制作正文；片头须等用户确认本期最终采用的 9:16 封面实图，详见[封面合同](references/cover-contract.md)。AI 动效、本地合成和资料复用写在对应镜头。表内同一次生成的跨镜引用只计一次。新增付费调用按[当前授权](references/visual-assets-preflight.md#清单与授权)执行。
 4. 首次制作从同一分镜分别取得生图或生视频提示词、原生动作依据、画幅与安全区，再用镜头局部帧摆好起点、真实触发和可见结果。生图驱动的连续动作用[关键姿势与接触帧](references/visual-quality-contract.md#生图关键帧与动作衔接)补齐中间过程。靠遮挡、手势、接触点、同一对象的状态变化说明关系。决定含义的实物或屏内证据占主要视区，必要时切同一对象的近景。用[短提示](references/motion-text-readability.md#短提示与切镜)贴近所指物件，并按成片底色设对比与稳定读期。对白气泡从分镜安排说话人、出场词和停留，母片直接生成[独立横排气泡](references/motion-text-readability.md#对白气泡)，原生底图给它留位。
-5. 由 `run.py run_stage` 完成正式字幕、带编号的合成，发本 Job 的待确认视频供用户观看。按分镜号[局部返修](references/visual-revision-reuse.md)。用户确认后在[统一交付目录](references/stage-runner.md#统一交付目录)发布一份 `成片.mp4` 和两张封面，收口同一任务的旧成片副本。
+5. 由 `run.py run_stage` 完成正式字幕和带编号的合成，发本 Job 的待确认视频供用户观看。按分镜号[局部返修](references/visual-revision-reuse.md)。用户采用当前成片后，在同一轮用该条原话确认这份视频并[自动正式导出](references/stage-runner.md#统一交付目录)。作品目录只留一份 `成片.mp4` 和两张封面。导出后直接发成片和所在目录链接。
 
 生产阶段的技术检查、交付和用户人工终验统一按[阶段合同](references/stage-contracts.md#制作交付与状态)。
 
