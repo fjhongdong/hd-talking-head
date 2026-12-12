@@ -37,7 +37,7 @@ def source_entries(package: Path) -> list[dict]:
         }
         for row in index["repositories"]
     }
-    for name in ("talkcraft", "lemo-animi"):
+    for name in ("talkcraft", "lemo-animi", "papercraft"):
         source = json.loads((package / f"references/{name}-native-source.json").read_text(encoding="utf-8"))
         path = source["source_root"]
         entries[path] = {"path": path, "installed_commit": source["commit"], "repository": source["repository"]}

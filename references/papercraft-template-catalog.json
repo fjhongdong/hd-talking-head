@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "channel": "papercraft",
+  "repository_commit": "30e9aaff8aa244e2237f3ea8921952dcd2e8cda8",
+  "counting_rule": "一个独立渠道，一个创作入口，B-roll 与贴片不重复计算模板",
+  "native_option_ids": [],
+  "native_paths": [
+    {
+      "candidate_id": "papercraft:papercraft/popup-3d",
+      "template_id": "papercraft/popup-3d",
+      "native_style_id": "popup-3d",
+      "title": "Papercraft｜立体翻页纸艺",
+      "skill_path": "vendor/papercraft/skills/papercraft/SKILL.md",
+      "native_instructions": [
+        "vendor/papercraft/skills/papercraft/SKILL.md",
+        "vendor/papercraft/skills/papercraft/references/structures.md",
+        "vendor/papercraft/skills/papercraft/references/motion.md",
+        "vendor/papercraft/skills/papercraft/references/formats.md",
+        "vendor/papercraft/skills/papercraft/assets/lib/paperkit-3d.js",
+        "vendor/papercraft/skills/papercraft/assets/lib/paper-motion.js"
+      ],
+      "native_source": "vendor/papercraft/skills/papercraft/assets/lib/paperkit-3d.js",
+      "native_runtime": "vendor/papercraft/skills/papercraft/assets",
+      "native_starter": "vendor/papercraft/skills/papercraft/assets/templates/popup-3d/harness.js",
+      "render_script": "vendor/papercraft/skills/papercraft/scripts/capture.py",
+      "native_template_group": "popup-3d",
+      "native_role": "scene",
+      "signature_features": "薄切边的立体折纸模型，纸艺层叠和柔和阴影，纸片沿真实铰链展开、回弹。",
+      "native_option_ids": [],
+      "uses": [
+        "broll",
+        "aroll_overlay"
+      ],
+      "alpha_requirement": "透明贴片须独立创作主体并保留真实 alpha，不能在不透明全屏画面上仅改编码格式。",
+      "tags": {
+        "visual_styles": [
+          "立体纸艺",
+          "微缩模型",
+          "pop-up papercraft"
+        ],
+        "actions": [
+          "折纸展开",
+          "纸模型搭建",
+          "纸门打开",
+          "弹性摆动"
+        ],
+        "subjects": [
+          "纸艺小店",
+          "纸艺人物",
+          "纸艺道具"
+        ],
+        "relationships": [
+          "对象接触",
+          "空间转场"
+        ]
+      },
+      "limitations": [
+        "原生 Skill 按本期主题和口播动作重新创作纸艺场景。",
+        "透明贴片须真实输出独立主体和透明像素。"
+      ],
+      "summary": "利用原生 Three.js 纸张、层叠与铰链，创作具有空间纵深的纸艺场景；支持完整 B-roll 与独立透明主体贴片。"
+    }
+  ]
+}

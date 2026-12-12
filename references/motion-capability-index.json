@@ -35513,7 +35513,7 @@
         "仅输出整屏无声 H.264 竖屏片段；圆形头像、原声和唯一字幕轨由父级统一合成。"
       ],
       "reviewed_sources": {
-        "edit/hd/tools/dependency_contracts.py": "993438027043d64946f65db57676097227c556c5408a3b31b7cc488ca5034967",
+        "edit/hd/tools/dependency_contracts.py": "6d61a5fe81ed0eb92b74434e019029d289744fd3ac96c33459bef605b93f64c3",
         "references/cover-opening-bgm.md": "189f8387ee9e9e04511d0b04be90f12960ca53a3934ac3f272e4662697734ee5",
         "scripts/lemo_wake_adapter.py": "75dc152c8eddd9bb7e5a0cc290e3fbad800248ee0c5f31325f8bb818c6d64ca5",
         "vendor/lemo-wake/skills/wake/SKILL.md": "bb6b9c65c611cf951da61eed3274ed07a96adf26cd353e32d596c3707ad1bf01",
@@ -61134,6 +61134,192 @@
       "title": "Lemo Animi｜布偶拼布定格",
       "uses": [
         "broll"
+      ]
+    },
+    {
+      "candidate_id": "papercraft:papercraft/popup-3d",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/papercraft/skills/papercraft/SKILL.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "本期主题、人物、道具、纸张结构及中文短文案",
+        "动作起点、接触、纸片折展与可见结果",
+        "词锚、时长、竖屏构图和透明主体"
+      ],
+      "evidence": [
+        "vendor/papercraft/skills/papercraft/SKILL.md",
+        "vendor/papercraft/skills/papercraft/references/structures.md",
+        "vendor/papercraft/skills/papercraft/references/motion.md",
+        "vendor/papercraft/skills/papercraft/references/formats.md",
+        "vendor/papercraft/skills/papercraft/assets/lib/paperkit-3d.js",
+        "vendor/papercraft/skills/papercraft/assets/lib/paper-motion.js",
+        "vendor/papercraft/skills/papercraft/assets/templates/popup-3d/harness.js",
+        "references/papercraft-native-source.json",
+        "references/papercraft-template-catalog.json",
+        "scripts/papercraft_native_adapter.py",
+        "scripts/papercraft_render.py",
+        "scripts/papercraft_host.js",
+        "scripts/papercraft_three/source.json"
+      ],
+      "limitations": [
+        "原生纸艺 Skill 按本句口播和已确认分镜创作场景，不复用样片代替本期画面。",
+        "透明贴片须输出真实独立主体的透明通道，由合成器统一添加动底板。"
+      ],
+      "reviewed_sources": {
+        "references/papercraft-native-source.json": "884ab13a9b8829c6964e66767f9a725125b6e07702cc710ad1e9f7d52ffff34b",
+        "references/papercraft-template-catalog.json": "fe0aeecb1206d24b644cd05dbb1bb6ab65871a728c272b320f76af67918fb347",
+        "vendor/papercraft/skills/papercraft/SKILL.md": "924038999077fd73a73fee558e433f83b40dfc7fff5e0d231efc934d36b19ba9",
+        "vendor/papercraft/skills/papercraft/assets/lib/paper-motion.js": "84f18bbae23a47123f823d76fe6f58de1b83fd8dcece6477015fa03c95a0e6c6",
+        "vendor/papercraft/skills/papercraft/assets/lib/paperkit-3d.js": "62c4d63a053b888cf5b2c343007b3eb13614e976da719ff7fca74e34d243e9a0",
+        "vendor/papercraft/skills/papercraft/assets/templates/popup-3d/harness.js": "bc5973f8907c0cba2e685a24929ca5306b66a2188530eb1a8a1d6e2988c0cfdd",
+        "vendor/papercraft/skills/papercraft/references/formats.md": "9c2ab26057e991d6695422f0e62218f0932266661932aecce390ef3088f8db90",
+        "vendor/papercraft/skills/papercraft/references/motion.md": "e74c2388e52ae94ae70b6dab8f48d827dea8be7e52c31ec8da878100be061bfb",
+        "vendor/papercraft/skills/papercraft/references/structures.md": "2e292d9dafe6e9983f27b9271922c16e101695ea81a3df99003b26724aaa5f2e",
+        "scripts/papercraft_native_adapter.py": "c21b10103f374aecee5a125d6fb51cc786fc11f21c2c5d8019ab73abf5a74601",
+        "scripts/papercraft_render.py": "09d847b8bda1dbfc4194bfbf0f62b45157b27a5b309389be67ed920b45e993ea",
+        "scripts/papercraft_host.js": "4971e95936fd7a234c8a4e76672c0c8a6dd09688319f74fd49c739850d0181ec",
+        "scripts/papercraft_three/source.json": "ae549c860d5a6cb55cea6424e9ad4f19c8486b71520622adad288e009582e7f0"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "使用原生立体纸张和铰链制作微缩纸艺场景，人物、建筑、道具可随口播展开、接触和改变状态。",
+      "tags": {
+        "actions": [
+          "折纸展开",
+          "纸模立起",
+          "推门",
+          "迈步",
+          "纸片折叠",
+          "卡片打开"
+        ],
+        "feelings": [
+          "可爱",
+          "温暖",
+          "精致"
+        ],
+        "patterns": [
+          "立体书",
+          "弹性纸艺",
+          "微缩立体场景"
+        ],
+        "relations": [
+          "接触",
+          "进入",
+          "展开",
+          "流程",
+          "递送"
+        ],
+        "styles": [
+          "立体纸艺",
+          "微缩纸艺",
+          "pop-up papercraft"
+        ],
+        "subjects": [
+          "人物",
+          "店铺",
+          "文件",
+          "纸张",
+          "手机",
+          "房屋"
+        ]
+      },
+      "title": "Papercraft｜立体翻页纸艺",
+      "uses": [
+        "broll"
+      ]
+    },
+    {
+      "candidate_id": "overlay:papercraft/popup-3d",
+      "capability_type": "creative_skill",
+      "content_scope": {
+        "evidence_ref": "vendor/papercraft/skills/papercraft/SKILL.md",
+        "mode": "full_scene"
+      },
+      "editable_content": [
+        "本期主题、人物、道具、纸张结构及中文短文案",
+        "动作起点、接触、纸片折展与可见结果",
+        "词锚、时长、竖屏构图和透明主体"
+      ],
+      "evidence": [
+        "vendor/papercraft/skills/papercraft/SKILL.md",
+        "vendor/papercraft/skills/papercraft/references/structures.md",
+        "vendor/papercraft/skills/papercraft/references/motion.md",
+        "vendor/papercraft/skills/papercraft/references/formats.md",
+        "vendor/papercraft/skills/papercraft/assets/lib/paperkit-3d.js",
+        "vendor/papercraft/skills/papercraft/assets/lib/paper-motion.js",
+        "vendor/papercraft/skills/papercraft/assets/templates/popup-3d/harness.js",
+        "references/papercraft-native-source.json",
+        "references/papercraft-template-catalog.json",
+        "scripts/papercraft_native_adapter.py",
+        "scripts/papercraft_render.py",
+        "scripts/papercraft_host.js",
+        "scripts/papercraft_three/source.json"
+      ],
+      "limitations": [
+        "原生纸艺 Skill 按本句口播和已确认分镜创作场景，不复用样片代替本期画面。",
+        "透明贴片须输出真实独立主体的透明通道，由合成器统一添加动底板。"
+      ],
+      "reviewed_sources": {
+        "references/papercraft-native-source.json": "884ab13a9b8829c6964e66767f9a725125b6e07702cc710ad1e9f7d52ffff34b",
+        "references/papercraft-template-catalog.json": "fe0aeecb1206d24b644cd05dbb1bb6ab65871a728c272b320f76af67918fb347",
+        "vendor/papercraft/skills/papercraft/SKILL.md": "924038999077fd73a73fee558e433f83b40dfc7fff5e0d231efc934d36b19ba9",
+        "vendor/papercraft/skills/papercraft/assets/lib/paper-motion.js": "84f18bbae23a47123f823d76fe6f58de1b83fd8dcece6477015fa03c95a0e6c6",
+        "vendor/papercraft/skills/papercraft/assets/lib/paperkit-3d.js": "62c4d63a053b888cf5b2c343007b3eb13614e976da719ff7fca74e34d243e9a0",
+        "vendor/papercraft/skills/papercraft/assets/templates/popup-3d/harness.js": "bc5973f8907c0cba2e685a24929ca5306b66a2188530eb1a8a1d6e2988c0cfdd",
+        "vendor/papercraft/skills/papercraft/references/formats.md": "9c2ab26057e991d6695422f0e62218f0932266661932aecce390ef3088f8db90",
+        "vendor/papercraft/skills/papercraft/references/motion.md": "e74c2388e52ae94ae70b6dab8f48d827dea8be7e52c31ec8da878100be061bfb",
+        "vendor/papercraft/skills/papercraft/references/structures.md": "2e292d9dafe6e9983f27b9271922c16e101695ea81a3df99003b26724aaa5f2e",
+        "scripts/papercraft_native_adapter.py": "c21b10103f374aecee5a125d6fb51cc786fc11f21c2c5d8019ab73abf5a74601",
+        "scripts/papercraft_render.py": "09d847b8bda1dbfc4194bfbf0f62b45157b27a5b309389be67ed920b45e993ea",
+        "scripts/papercraft_host.js": "4971e95936fd7a234c8a4e76672c0c8a6dd09688319f74fd49c739850d0181ec",
+        "scripts/papercraft_three/source.json": "ae549c860d5a6cb55cea6424e9ad4f19c8486b71520622adad288e009582e7f0"
+      },
+      "reviewed_version": "1.0.0",
+      "summary": "使用原生立体纸张和铰链制作微缩纸艺场景，人物、建筑、道具可随口播展开、接触和改变状态。",
+      "tags": {
+        "actions": [
+          "折纸展开",
+          "纸模立起",
+          "推门",
+          "迈步",
+          "纸片折叠",
+          "卡片打开"
+        ],
+        "feelings": [
+          "可爱",
+          "温暖",
+          "精致"
+        ],
+        "patterns": [
+          "立体书",
+          "弹性纸艺",
+          "微缩立体场景"
+        ],
+        "relations": [
+          "接触",
+          "进入",
+          "展开",
+          "流程",
+          "递送"
+        ],
+        "styles": [
+          "立体纸艺",
+          "微缩纸艺",
+          "pop-up papercraft"
+        ],
+        "subjects": [
+          "人物",
+          "店铺",
+          "文件",
+          "纸张",
+          "手机",
+          "房屋"
+        ]
+      },
+      "title": "Papercraft｜立体翻页纸艺",
+      "uses": [
+        "aroll_overlay"
       ]
     }
   ],

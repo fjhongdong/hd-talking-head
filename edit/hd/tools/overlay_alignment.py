@@ -550,7 +550,7 @@ def validate_treatment(job, draft, treatment_path, *, phase='completed', target_
         for cid, binding in segment["bindings"].items():
             if target_keys is not None and (segment['segment_id'], cid) not in target_keys:
                 continue
-            if binding.get("dependency_id") in {"hyperframes-native-adaptation", pinboard_alignment.DEPENDENCY_ID, huashu_stat_alignment.DEPENDENCY_ID, "motion-graphics-native", "barty-motion-graphics", "anidoodle", "sweety-handdraw-video", "huashu-art-motion", "useanimations"}:
+            if binding.get("dependency_id") in {"hyperframes-native-adaptation", pinboard_alignment.DEPENDENCY_ID, huashu_stat_alignment.DEPENDENCY_ID, "motion-graphics-native", "barty-motion-graphics", "papercraft", "anidoodle", "sweety-handdraw-video", "huashu-art-motion", "useanimations"}:
                 targets.append((segment, cid, binding))
     if not targets:
         return []
@@ -586,7 +586,7 @@ def validate_treatment(job, draft, treatment_path, *, phase='completed', target_
         brief = artifacts.read_json_artifact(brief_path)
         expected_source = {"aroll_sha256": arroll_sha, "segment_id": sid,
                            "start": segment["start"], "end": segment["end"]}
-        alpha = brief.get('alpha') if binding.get('dependency_id') in {'barty-motion-graphics', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'} else brief.get('composition', {}).get('alpha')
+        alpha = brief.get('alpha') if binding.get('dependency_id') in {'barty-motion-graphics', 'papercraft', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'} else brief.get('composition', {}).get('alpha')
         if brief.get("source_binding") != expected_source or alpha is not True:
             raise ValueError(f"overlay source or alpha contract changed: {sid}")
         if brief["composition"]["fps"] != fps:
@@ -615,7 +615,7 @@ def validate_treatment(job, draft, treatment_path, *, phase='completed', target_
                            'brief_path': record['brief_path'], 'brief_sha256': binding['brief_sha256'],
                            'events': events})
             continue
-        if binding.get('dependency_id') in {'barty-motion-graphics', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'}:
+        if binding.get('dependency_id') in {'barty-motion-graphics', 'papercraft', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'}:
             from . import motion_capabilities
             from .subtitles import _map_words
             from importlib import import_module

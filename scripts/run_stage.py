@@ -313,7 +313,7 @@ def _validate_prepared_native_inputs(job, project, director, treatment, *, plann
     validate_selected_inputs(job, prepared, treatment)
     validate_talkcraft_inputs(job, prepared, treatment)
     validate_motion_inputs(job, prepared, treatment)
-    for name in ('anidoodle_native_adapter', 'sweety_native_adapter', 'garden_native_adapter', 'lemo_animi_native_adapter'):
+    for name in ('papercraft_native_adapter', 'anidoodle_native_adapter', 'sweety_native_adapter', 'garden_native_adapter', 'lemo_animi_native_adapter'):
         _module(name).validate_selected_inputs(job, prepared, treatment)
     _validate_selected_native_sources(job, prepared, treatment)
     _validate_existing_native_schemas(job, project, prepared, treatment, check_expressions=check_expressions)
@@ -918,6 +918,7 @@ _NATIVE_MODULES = {
     'eian-riso-broll': ('riso_native_adapter', 'python'),
     'datamagic': ('datamagic_native_adapter', 'python'),
     'huashu-art-motion': ('motion_native_skill_adapter', 'python'),
+    'papercraft': ('papercraft_native_adapter', 'python'),
     'anidoodle': ('anidoodle_native_adapter', 'python'),
     'sweety-handdraw-video': ('sweety_native_adapter', 'python'),
     'garden-motion-showreel': ('garden_native_adapter', 'python'),

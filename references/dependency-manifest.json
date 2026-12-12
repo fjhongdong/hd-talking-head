@@ -2558,6 +2558,63 @@
         "equals": "lemo-animi",
         "required_level": "bound"
       }
+    },
+    {
+      "id": "papercraft-source",
+      "kind": "project_path",
+      "required": false,
+      "stages": [
+        "visual-direction",
+        "visual-canary",
+        "visual-assets"
+      ],
+      "target": "vendor/papercraft",
+      "path_type": "directory",
+      "entrypoints": [
+        "skills/papercraft/SKILL.md"
+      ],
+      "required_level": "installed"
+    },
+    {
+      "id": "papercraft",
+      "kind": "project_path",
+      "required": false,
+      "stages": [
+        "visual-canary",
+        "visual-assets"
+      ],
+      "target": ".",
+      "path_type": "directory",
+      "entrypoints": [
+        "scripts/papercraft_native_adapter.py"
+      ],
+      "binding_probes": [
+        {
+          "entrypoint": "scripts/papercraft_native_adapter.py",
+          "producer_version": "1.0.0",
+          "adapter_identity": {
+            "adapter_type": "ReferenceProcessAdapter",
+            "approved_executor": "reference_adapter",
+            "primary_renderer": "HTMLCanvas"
+          },
+          "command": [
+            "{python}",
+            "{dependency_root}/scripts/papercraft_native_adapter.py",
+            "--probe",
+            "--project-root",
+            "{project_root}",
+            "--dependency-id",
+            "papercraft"
+          ],
+          "timeout_seconds": 30
+        }
+      ],
+      "selection": {
+        "component_kind": "code_generated",
+        "binding_field": "dependency_id",
+        "equals": "papercraft",
+        "required_level": "bound"
+      }
     }
   ],
   "preparation": [
@@ -2663,7 +2720,8 @@
       "arguments": [],
       "dependency_ids": [
         "sweety-handdraw-video",
-        "huashu-art-motion"
+        "huashu-art-motion",
+        "papercraft"
       ]
     },
     {
@@ -2857,6 +2915,18 @@
       "dependency_ids": [
         "sweety-handdraw-video"
       ]
+    },
+    {
+      "id": "papercraft",
+      "script": "scripts/papercraft_native_adapter.py",
+      "arguments": [
+        "--probe",
+        "--dependency-id",
+        "papercraft"
+      ],
+      "dependency_ids": [
+        "papercraft"
+      ]
     }
   ],
   "runtime_checks": [
@@ -2889,6 +2959,7 @@
     "cinecode",
     "video-shotcraft",
     "bb-video",
+    "papercraft",
     "anidoodle",
     "sweety-handdraw-video",
     "lemo-animi"

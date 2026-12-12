@@ -1,0 +1,23 @@
+{
+  "alpha": false,
+  "composition": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "frames": 72
+  },
+  "transcript": "开家小店，开始接单",
+  "word_anchors": [
+    {
+      "text": "开家小店",
+      "start": 0.0,
+      "end": 1.25
+    },
+    {
+      "text": "开始接单",
+      "start": 1.5,
+      "end": 3.0
+    }
+  ],
+  "semantic_goal": "纸面展开成立体店铺，店门打开，挂出接单招牌。"
+}

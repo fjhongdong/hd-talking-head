@@ -28,7 +28,7 @@ _ACTION = {"grid-card-assemble": "staggered_card_reveal", "notification-stack": 
 _ACTION["huashu-stat"] = "native_count_up"
 _ACTION["callout-pin"] = "ring_and_label_target"
 _BARTY_ROUTE = 'barty-motion-graphics/motion-broll'
-_NAMESPACED_OVERLAYS = {'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion', 'useanimations'}
+_NAMESPACED_OVERLAYS = {'papercraft', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion', 'useanimations'}
 _REQUIRED = {"segment_id", "component_id", "intent_relation", "native_route", "visible_action", "visual_structure", "selection_reason"}
 
 def _route(binding: Mapping) -> str:

@@ -4,6 +4,8 @@ Lemo 有 97 个独立风格模板可参与选型，具体流程见 [Lemo 合同]
 
 Lemo Animi 提供 8 种原生定格材质。可在定格段落直接选择该渠道，由原生动作表、锚点和镜头模板渲染无声竖屏 B-roll。用户指定本渠道时，在符合词窗的场景中直接分配，按内容从八种材质中挑选。见 [Lemo Animi 定格动画](lemo-animi-integration.md)。
 
+[Papercraft 立体纸艺](papercraft-integration.md) 可用原生折叠、铰链和分层纸模型制作整屏 B-roll 与透明贴片。渠道 `papercraft` 独立参与选型，两种用途共用同一模板身份。
+
 能力选择统一采用“渠道→模板→标签”。固定动效与完整原生 Skill 模板进入同一候选池；新增来源也必须完整接入其原生 Skill/组件和真实执行入口，不拆源码、不重写第三方、不以 metadata 冒充接通。执行资格、用途和内容证据仍按各自合同检查。临时内容沿用所选模板身份，不因本期场景名称新增模板。
 
 本库统一现有 A-roll 贴片、B-roll、可组合组件和设计／原生创作能力的理解与检索，不增加渲染器，也不合并它们的执行资格。维护数据为本包 `motion-capability-index.json`；入口为 `scripts/select_motion_capabilities.py`，项目接法为 `edit.hd.tools.motion_capabilities`。视觉规划以剪后原话、语义、画面任务及 tags 匹配同用途完整候选池；tags 只辅助排序，不等同于最终屏显 labels。

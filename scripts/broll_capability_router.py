@@ -110,6 +110,7 @@ _NATIVE_COMPONENT_ENTRIES = frozenset({
     "scripts/datamagic_native_adapter.py",
     "scripts/overlay_studio_adapter.py",
     "scripts/huashu_stat_adapter.py",
+    "scripts/papercraft_native_adapter.py",
     "scripts/anidoodle_native_adapter.py",
     "scripts/sweety_native_adapter.py",
     "scripts/garden_native_adapter.py",

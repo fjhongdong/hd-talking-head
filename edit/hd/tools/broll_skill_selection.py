@@ -144,7 +144,7 @@ def motion_native_candidates(project_root: Path) -> list[dict]:
                 minimum = native_timing_minimum(template)
                 rows[-1]['min_duration_seconds'] = max(
                     rows[-1].get('min_duration_seconds', 0), minimum)
-    for module_name in ('anidoodle_native_adapter', 'sweety_native_adapter', 'garden_native_adapter', 'lemo_animi_native_adapter'):
+    for module_name in ('papercraft_native_adapter', 'anidoodle_native_adapter', 'sweety_native_adapter', 'garden_native_adapter', 'lemo_animi_native_adapter'):
         spec = importlib.util.spec_from_file_location('_catalog_' + module_name, Path(project_root) / 'scripts' / (module_name + '.py'))
         adapter = importlib.util.module_from_spec(spec); spec.loader.exec_module(adapter)
         for template in adapter.load_template_catalog(project_root):
@@ -1590,7 +1590,7 @@ def timing_failure(row: Mapping, beat: Mapping, *, strict=False) -> str | None:
     elif strict and module not in {None, "hyperframes_native_adapter", "motion_native_skill_adapter",
                                    "openfilm_motion_adapter", "overlay_studio_adapter",
                                    "paper_hyperframes_adapter", "talkcraft_skill_adapter", "wise_motion_adapter",
-                                   "anidoodle_native_adapter", "sweety_native_adapter", "garden_native_adapter", "lemo_animi_native_adapter",
+                                   "papercraft_native_adapter", "anidoodle_native_adapter", "sweety_native_adapter", "garden_native_adapter", "lemo_animi_native_adapter",
                                    "useanimations_native_adapter"}:
         raise ValueError("Native timing contract is unknown: " + str(module))
     if minimum is None and maximum is None and not strict and row.get('skill_id') != 'cinecode':

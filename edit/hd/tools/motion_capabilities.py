@@ -90,7 +90,7 @@ def load_profiles(project_root: Path, *, native_rows=None) -> dict[str, dict]:
         if scope['mode'] == 'full_scene' and 'aroll_overlay' in profile['uses']:
             from .overlay_selection import _ROUTE_BY_TEMPLATE
             declared = {'overlay:' + route for route in _ROUTE_BY_TEMPLATE.values()}
-            if cid.startswith(('overlay:anidoodle/', 'overlay:huashu-art-motion/')):
+            if cid.startswith(('overlay:papercraft/', 'overlay:anidoodle/', 'overlay:huashu-art-motion/')):
                 if native_alpha_routes is None:
                     from .broll_skill_selection import motion_native_candidates
                     native_alpha_routes = {'overlay:' + row['template_id'] for row in (native_rows if native_rows is not None else motion_native_candidates(project))
@@ -169,7 +169,7 @@ def overlay_candidates(project_root: Path, *, profiles: dict[str, dict] | None =
                      "role": "aroll_overlay", "status": "supported",
                      "adapter_module": _OVERLAY_MODULES[route]})
     for candidate in native_rows:
-        if candidate.get('dependency_id') not in {'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'}:
+        if candidate.get('dependency_id') not in {'papercraft', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'}:
             continue
         if 'aroll_overlay' in candidate.get('uses', []):
             rows.append({**candidate, 'candidate_id': 'overlay:' + candidate['template_id'],
@@ -205,7 +205,7 @@ def _catalog_sources(project: Path, *, previous: tuple | None = None) -> tuple:
         from scripts.cinecode_catalog import CATALOG as CINECODE_CATALOG
         from scripts.motion_native_skill_adapter import SOURCES
         paths = set()
-        source_names = [name for name, _, _ in SOURCES.values()] + ['anidoodle', 'sweety-handdraw-video', 'lemo-animi']
+        source_names = [name for name, _, _ in SOURCES.values()] + ['papercraft', 'anidoodle', 'sweety-handdraw-video', 'lemo-animi']
         for name in source_names:
             record_path = project / 'references' / (name + '-native-source.json')
             record = contract_artifacts.read_json_artifact(record_path)
@@ -529,7 +529,7 @@ def _bound_brief(job_dir: Path | None, treatment: Mapping, segment: Mapping,
                     sources = [f for f in module.authored_sources(brief, call)
                                if Path(f['job_path']).suffix.lower() in suffixes]
                 else:
-                    sources = [f for f in call['project_files'] if Path(f['job_path']).suffix in ({'.ts', '.tsx'} if brief['dependency_id'] == 'video-shotcraft' else ({'.ts', '.js', '.html', '.json', '.svg', '.py'} if brief['dependency_id'] in {'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'} else {'.html'}))]
+                    sources = [f for f in call['project_files'] if Path(f['job_path']).suffix in ({'.ts', '.tsx'} if brief['dependency_id'] == 'video-shotcraft' else ({'.ts', '.js', '.html', '.json', '.svg', '.py'} if brief['dependency_id'] in {'papercraft', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'} else {'.html'}))]
                 if brief['dependency_id'] == 'mg-styles-15' and brief['template_id'] == '3d-render':
                     for step in call['native_preparations']:
                         for authored in step['inputs']:
@@ -548,7 +548,7 @@ def _brief_overlay_route(brief: Mapping) -> str | None:
     if (str(brief.get('template_id', '')).startswith('useanimations/')
             and brief.get('composition', {}).get('alpha') is True):
         return brief['template_id']
-    if brief.get('dependency_id') in {'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'} and brief.get('alpha') is True:
+    if brief.get('dependency_id') in {'papercraft', 'anidoodle', 'sweety-handdraw-video', 'huashu-art-motion'} and brief.get('alpha') is True:
         return brief['dependency_id'] + '/' + brief['template_id']
     if (brief.get('dependency_id') == 'barty-motion-graphics' and brief.get('template_id') == 'motion-broll'
             and brief.get('alpha') is True):
