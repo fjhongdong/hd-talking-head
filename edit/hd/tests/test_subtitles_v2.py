@@ -130,14 +130,20 @@ class FormalSubtitleContractTests(unittest.TestCase):
             report = subtitles_v2._build_terminology_review(
                 job, [{"text": "openai", "start": 0.2, "end": 0.8}], {"term": ["OpenAI"]})
             self.assertEqual(report["doubts"][0]["expected"], "OpenAI")
+            storyboard = {"rows": [
+                {"segment_id": segment["segment_id"], "start_frame": round(segment["start"] * 24),
+                 "end_frame": round(segment["end"] * 24),
+                 "keywords": list(self.keywords[segment["content_item_ids"][0]])}
+                for segment in self.visual_plan["segments"]
+            ]}
             renderer_cues = []
             plan = subtitles_v2.build_render_plan(records=self.records, words=self.words,
                 timeline=self.timeline, visual_plan=self.visual_plan,
-                keyword_index=self.keywords, renderer_cues=renderer_cues)
+                keyword_index=self.keywords, renderer_cues=renderer_cues, storyboard_plan=storyboard)
             renderer_input = talkcraft_subtitles.renderer_input(plan, renderer_cues)
             wrapper = subtitles_v2._wrapper(job, "a" * 64, "b" * 64, plan,
                                              terminology_report=report,
-                                             renderer_input=renderer_input)
+                                             renderer_input=renderer_input, storyboard_plan=storyboard)
             (target / "subtitle-plan.json").write_text(json.dumps(wrapper))
             webm = target / "subtitles.webm"
             with webm.open("w+b") as media:
@@ -148,6 +154,8 @@ class FormalSubtitleContractTests(unittest.TestCase):
             with mock.patch.object(subtitles_v2.content_analysis, "load_approved_content_analysis",
                                    return_value={"analysis_sha256": "a" * 64}), \
                  mock.patch.object(subtitles_v2, "approved_keyword_index", return_value=self.keywords), \
+                 mock.patch.object(subtitles_v2.visual_confirmation, "load_approved_storyboard",
+                                   return_value=storyboard), \
                  mock.patch.object(subtitles_v2, "_load_inputs",
                                    return_value=({"version": 1, "words": self.words},
                                                  {**self.timeline, "render_adapter": "native-ffmpeg-no-cut"},

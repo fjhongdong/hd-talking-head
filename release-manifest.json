@@ -2,7 +2,7 @@
  "files": {
   ".gitignore": "5ed99062e7bab76490f005602475aa6ba7af7afbf3b2ed8a23de0176c31e81fb",
   "README.md": "e41fabd77e61bfd9bc237710730e22967cb4bac947bd0a165d5eaa90a2ac5ddc",
-  "SKILL.md": "9679260abac9760c0c48abedd43da29c79b50ecd2a6ed2617e6b8265182aab06",
+  "SKILL.md": "d0ee755a1ce9c35ab16aa95297879d5f29769abc315c0a0ec25acc4bba0060fb",
   "agents/openai.yaml": "3941101af9703a7701e912717706999600c2443c7c12f22be2dae58b0055da6c",
   "archives/runtime/talkcraft-aroll-overlay.part-000": "7eaa4d2f2a7712d71365e5ca376f2490e007db08c658472a58e8053286baa457",
   "archives/runtime/talkcraft-runtime.part-000": "bac9162e71f60b1c202f9232d201ff1fba8292a3ad7afdfa2a23528cc25e73c9",
@@ -2845,7 +2845,7 @@
   "edit/hd/tests/test_state.py": "4e0acd927fe43fd00d5372c9a1dfa75502197f4e1c5269d2083a9f211e8b1050",
   "edit/hd/tests/test_stock_media.py": "ca007442dae70c84b41f211778a11256ce92705d2a19e2122811760695a81710",
   "edit/hd/tests/test_subtitles.py": "4d442886691cb6397b630e4a994a07028546536ef6c14f5d7b22c8836d1ad3c5",
-  "edit/hd/tests/test_subtitles_v2.py": "1a0b4dba61412f7780005c9ed4b20f742092c3342291f5e78e11c25795c64275",
+  "edit/hd/tests/test_subtitles_v2.py": "884a82862b12d3a547250bf5cc71333cdf8af80f72b3b29e781767615d5beec9",
   "edit/hd/tests/test_talkcraft_adapter.py": "20462bed983aaa134b1e9441b7f931ca15dfeed05b8b7ec5a28487c47c606241",
   "edit/hd/tests/test_talkcraft_batch_renderer.py": "fdb6d6f0aef22acf910c30c6923f0052e69cec44d6e341c79438623a212c3577",
   "edit/hd/tests/test_talkcraft_binding.py": "9706878f234f410e9045596f45a821ab246eabbc2069b116fd0418c7a9b00164",
@@ -3043,7 +3043,7 @@
   "references/stage-contracts.md": "a3612bb89f128deedcf0e322f74ff84eb58e01b3b6f4807d19c599ecf0931585",
   "references/stage-runner.md": "cb3315a688942651d8ff1af1daf1f00c50e411264f4b255123fa3ecec2ee8c62",
   "references/storyboard-contract.md": "7b3262860203ae6cef8f2664bbb1f92ca1396a845fc027092451c09744a1d6c5",
-  "references/subtitle-style-contract.md": "49fe153135985d829df0299cd5a46c7a8b7f1525ff7acfd5ef9e1f9c1310a492",
+  "references/subtitle-style-contract.md": "089508c76de03b08305d0a25d8f13f1fa161844fe020763427fa455dd5af24fb",
   "references/sweety-handdraw-video-native-source.json": "ea4ed3584886ace9ed79a699bbcafc1a492f79844d70d3ecaf33f09da97cc1db",
   "references/sweety-handdraw-video-template-catalog.json": "88e9e3edc7169e421222e80a1b8ac73fbdfb13935c8fe9adf5e5acc2f5dd30a2",
   "references/sweety-integration.md": "9a618e82f56513f0d08e54195fdfd68dee26aa316a2e2b38981729fc34963157",
@@ -8321,6 +8321,6 @@
   "vendor/whiteboard-video-engine/tools/lineart/run_anime2sketch.py": "cd6e7dc96c3d0b984ca8c71dffac8a4501e73435c7bf3c64c2c6ff48d394d918",
   "vendor/whiteboard-video-engine/tools/lineart/run_informative_drawings.py": "d1a571fa61b72e316633b7e616db732c90f892e850ea024607d17c639360bfef"
  },
- "release_id": "2026-12-12-felt-keyword-equal-screen-v4",
+ "release_id": "2026-12-12-felt-keyword-equal-screen-v5",
  "schema_version": 1
 }
