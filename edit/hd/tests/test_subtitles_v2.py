@@ -244,6 +244,8 @@ class FormalSubtitleContractTests(unittest.TestCase):
                 stack.enter_context(mock.patch.object(subtitles_v2.content_analysis, "load_approved_content_analysis",
                                                      return_value={"analysis_sha256": "a" * 64}))
                 stack.enter_context(mock.patch.object(subtitles_v2, "approved_keyword_index", return_value=self.keywords))
+                stack.enter_context(mock.patch.object(subtitles_v2.visual_confirmation, "load_approved_storyboard",
+                                                      return_value={"rows": []}))
                 stack.enter_context(mock.patch.object(subtitles_v2, "_corrected_phrases", return_value=[]))
                 stack.enter_context(mock.patch.object(subtitles_v2, "_load_inputs",
                                                      return_value=({}, {}, {"visual_plan_sha256": "b" * 64}, self.records)))
@@ -306,6 +308,8 @@ class FormalSubtitleContractTests(unittest.TestCase):
                 stack.enter_context(mock.patch.object(subtitles_v2.state, "require_runnable"))
                 stack.enter_context(mock.patch.object(subtitles_v2.content_analysis, "load_approved_content_analysis", return_value={"analysis_sha256": "a"}))
                 stack.enter_context(mock.patch.object(subtitles_v2, "approved_keyword_index", return_value=self.keywords))
+                stack.enter_context(mock.patch.object(subtitles_v2.visual_confirmation, "load_approved_storyboard",
+                                                      return_value={"rows": []}))
                 stack.enter_context(mock.patch.object(subtitles_v2, "_corrected_phrases", return_value=[]))
                 stack.enter_context(mock.patch.object(subtitles_v2, "_build_terminology_review", return_value=None))
                 stack.enter_context(mock.patch.object(subtitles_v2, "_load_inputs", return_value=({}, {}, {"visual_plan_sha256": "b"}, self.records)))
@@ -337,6 +341,7 @@ class FormalSubtitleContractTests(unittest.TestCase):
                 mock.patch.object(subtitles_v2.state, "require_runnable"),
                 mock.patch.object(subtitles_v2.content_analysis, "load_approved_content_analysis", return_value={"analysis_sha256": "a"}),
                 mock.patch.object(subtitles_v2, "approved_keyword_index", return_value=self.keywords),
+                mock.patch.object(subtitles_v2.visual_confirmation, "load_approved_storyboard", return_value={"rows": []}),
                 mock.patch.object(subtitles_v2, "_corrected_phrases", return_value=[]),
                 mock.patch.object(subtitles_v2, "_build_terminology_review", return_value=None),
                 mock.patch.object(subtitles_v2, "_load_inputs", return_value=({}, {}, {"visual_plan_sha256": "b"}, self.records)),
@@ -521,11 +526,11 @@ class FormalSubtitleContractTests(unittest.TestCase):
             renderer_cues=rendered)
         broll = [cue for cue in result["cues"] if cue["segment_id"] == "seg-002"]
         self.assertTrue(broll)
-        self.assertTrue(all(cue["box"] == {"x":80,"y":1421,"width":584,"height":230}
+        self.assertTrue(all(cue["box"] == {"x":32,"y":1401,"width":632,"height":270}
                             for cue in broll))
         self.assertTrue(all(cue["box"]["x"] + cue["box"]["width"] + 8 <= 672 for cue in broll))
         ids = {cue["id"] for cue in broll}
-        self.assertTrue(all(cue["width"] == 584 and cue["center_y"] == 1536
+        self.assertTrue(all(cue["width"] == 632 and cue["center_y"] == 1536
                             for cue in rendered if cue["cue_id"] in ids))
         self.assertEqual("".join(cue["text"] for cue in result["cues"]),
                          "".join(cue["text"] for cue in self._plan()["cues"]))
@@ -742,7 +747,13 @@ class FormalSubtitleContractTests(unittest.TestCase):
                     self.assertTrue(any("删自己的信息" in cue["text"] for cue in cues))
                 self.assertEqual([(word["start"], word["end"]) for cue in renderer for word in cue["words"]],
                                  [(word["start"], word["end"]) for word in words])
-                self.assertTrue(all(len(cue["text"]) <= 14 for cue in cues))
+                for cue, layout in zip(cues, renderer, strict=True):
+                    cut = layout.get("line_break", len(cue["text"]))
+                    lines = (cue["text"][:cut].strip(), cue["text"][cut:].strip())
+                    self.assertLessEqual(sum(map(len, lines)), 14)
+                if rest.startswith("查、写、填"):
+                    self.assertEqual(len(cues), 2)
+                    self.assertEqual(lines, ("查 写 填 它来", "发不发 你定"))
 
     def test_long_complete_clause_needs_punctuation_pause_and_fixed_size_capacity(self) -> None:
         first, rest = "国行这台机器的大脑一直没接上，", "海外进不来，本地没谈拢。"
@@ -865,7 +876,7 @@ class FormalSubtitleContractTests(unittest.TestCase):
         rendered = []
         plan = subtitles_v2.build_render_plan(records=self.records, words=words,
             timeline=self.timeline, visual_plan=visual, keyword_index={}, renderer_cues=rendered)
-        self.assertEqual(talkcraft_subtitles.CAPTION_FONT_SIZE, 72)
+        self.assertEqual(talkcraft_subtitles.CAPTION_FONT_SIZE, 80)
         self.assertEqual(len(rendered), 1)
         cue = rendered[0]
         self.assertEqual(cue["text"], "现在 你脑子的音乐")

@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from adapter_kit import identity_from_digests, sha256_file as sha
 
-SOURCE_PIN = "8ce89d410af6ce648e1658eadf57fec15a612d62"
+SOURCE_PIN = "f3418be5f20bb379d2a30423f01b66ee11f99456"
 SYSTEM_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 
@@ -20,7 +20,7 @@ SYSTEM_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 def check_runtime(project_root, tools=None):
     project = Path(project_root).resolve(strict=True)
     vendor = project / "vendor/overlay-studio"
-    runtime = project / "runtime/overlay-studio-8ce89d41"
+    runtime = project / "runtime/overlay-studio-f3418be5"
     from prepare_sources import bundled_source_revision
     if bundled_source_revision(project, vendor) != SOURCE_PIN:
         raise ValueError("Overlay Studio source revision changed")
@@ -59,7 +59,7 @@ def check_runtime(project_root, tools=None):
 def prepare_runtime(project_root):
     project = Path(project_root).resolve(strict=True)
     vendor = project / "vendor/overlay-studio"
-    runtime = project / "runtime/overlay-studio-8ce89d41"
+    runtime = project / "runtime/overlay-studio-f3418be5"
     source = vendor / "motion-playground"
     runtime.mkdir(parents=True, exist_ok=True)
     for name in ("package.json", "package-lock.json"):

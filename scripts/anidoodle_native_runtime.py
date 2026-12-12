@@ -11,7 +11,7 @@ import subprocess
 from adapter_kit import sha256_file
 from package_paths import PACKAGE_ROOT
 
-RENDERER_VERSION = 'anidoodle-0.10.1-4ae27d2c281f'
+RENDERER_VERSION = 'anidoodle-0.10.2-4c782c89199e'
 EXPECTED_PACKAGES = {'esbuild': '0.28.2', 'playwright': '1.64.0', 'playwright-core': '1.64.0'}
 RUNTIME_PACKAGES = {
     'esbuild': 'runtime/hyperframes-0.9.100/node_modules/esbuild',

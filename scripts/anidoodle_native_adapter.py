@@ -32,8 +32,8 @@ PROJECT = SKILL
 ENTRY = 'scripts/anidoodle_native_adapter.py'
 DEPENDENCY_ID = 'anidoodle'
 VERSION = '1.0.0'
-COMMIT = '4ae27d2c281fcfd01bce87ab13dc5ad4df81a795'
-SOURCE_SHA256 = 'e47710306d821d16e25acd1f576e06aec5542779c976728ece6793eb95db47e9'
+COMMIT = '4c782c89199ed27ab6394b9b1a744eb61e9fc159'
+SOURCE_SHA256 = 'c89e0585ee3e35185f4665921fe4cf08412e45415f9db7c2637190c8dde06044'
 
 
 def source_root(project=PROJECT, *, dependency_id=DEPENDENCY_ID):

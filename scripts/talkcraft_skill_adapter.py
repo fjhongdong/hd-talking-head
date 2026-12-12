@@ -32,9 +32,9 @@ from edit.hd.tools.startup import require_job_directory_identity
 ENTRY = 'scripts/talkcraft_skill_adapter.py'
 DEPENDENCY_ID = 'video-talkcraft'
 VERSION = '1.0.0'
-UPSTREAM_COMMIT = 'da3b4d28ec6d4ee430001a0927785e21dd415252'
+UPSTREAM_COMMIT = '9ec3cb4386f92bb46865c15c84be945f83afb42c'
 SOURCE_RECORD = 'references/talkcraft-native-source.json'
-SOURCE_RECORD_SHA256 = 'c12a447dbb4c009e6d59cc66aa883adfaf6bb15d0af8d44689a3574fa05f9be9'
+SOURCE_RECORD_SHA256 = '80561cfb8a3deadc505ab6291fe572f35169ba0afdb07034370e1780780a520f'
 SOURCE_ROOT = 'vendor/talkcraft'
 NATIVE_RENDER = 'scripts/render_shots.mjs'
 

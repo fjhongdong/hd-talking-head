@@ -34,7 +34,7 @@ export type SubtitleCue = {
   native_caption?: NativeCaptionSource;
 } & (
   | {placement: 'standard'; bottom: number}
-  | {placement: 'reserved'; width: number; bottom: number}
+  | {placement: 'reserved'; width: number; height: number; bottom: number}
   | {placement: 'beside_avatar'; width: number; center_y: number}
 );
 
@@ -42,4 +42,9 @@ export type SubtitleInput = {
   schema_version: 3;
   canvas: {width: number; height: number; fps: number; frames: number};
   cues: SubtitleCue[];
+  layers: Array<null | {
+    top: number;
+    base: string;
+    tag?: {x: number; y: number; width: number; height: number; patch: string; letters: string};
+  }>;
 };

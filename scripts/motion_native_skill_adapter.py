@@ -42,8 +42,8 @@ SOURCES = {
                     '6a102e77afea48c6506b517cac5963039a17d2666b9305ab85d63d7ca48ae8c2'),
 }
 SOURCES.update({
-    'huashu-art-motion': ('huashu-art-motion', 'a97c45018d46e950d56d61981138e08f4e092909',
-                          '8f57730433005c9472b0b9735cb13bbc61265b4655066ba5aebfe78e368aa665'),
+    'huashu-art-motion': ('huashu-art-motion', 'ca7faa69ef7fd4e811a097ed4363d04810767157',
+                          '10510799aa6c0dd703073c081bd807b3ad85330a89968f465ff9c7ef319de753'),
     'mg-styles-15': ('mg-styles-15', '3164c24e188899fd79b155124cfa7eefc7a906e9',
                      'ff5a90e26ff06faf97cbce87f427ccfac3411965cbd437cf187065438d36978a'),
     'video-shotcraft': ('video-shotcraft', '1152363da5c824b32dba6d8a2ef7f935b677e445',

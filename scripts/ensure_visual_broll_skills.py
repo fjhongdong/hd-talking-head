@@ -15,7 +15,7 @@ import tempfile
 
 SOURCES = {
     "overlay-studio-native": {
-        "commit": "8ce89d410af6ce648e1658eadf57fec15a612d62",
+        "commit": "f3418be5f20bb379d2a30423f01b66ee11f99456",
         "files_snapshot": True,
         "project_path": "vendor/overlay-studio",
         "files": (".agents/skills/overlay-fx-generator/SKILL.md",
@@ -58,7 +58,7 @@ SOURCES = {
     },
     "huashu-art-motion": {
         "url": "https://github.com/alchaincyf/huashu-art-motion.git",
-        "commit": "a97c45018d46e950d56d61981138e08f4e092909",
+        "commit": "ca7faa69ef7fd4e811a097ed4363d04810767157",
         "files_snapshot": True,
         "files": ("SKILL.md", "scripts/engine/render.py", "scripts/engine/clip.html",
                   "scripts/engine/clip.js", "scripts/engine/clips/y2_vox.js",

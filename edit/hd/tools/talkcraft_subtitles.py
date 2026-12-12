@@ -8,12 +8,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unicodedata
 from pathlib import Path
 from typing import Any, Mapping
 
 from . import contract_artifacts, subtitles
+from ..integrations.talkcraft.subtitles import felt
 
 
 ROOT = PACKAGE_ROOT / "edit/hd/integrations/talkcraft"
@@ -22,14 +24,13 @@ UPSTREAM = PACKAGE_ROOT / "vendor/talkcraft/template/motion-systems/Subtitles.ts
 UPSTREAM_SHA256 = "fee88ad65d35422220fddf56c9de9efeeee85a9c28a2ca6122dcc0bfadf42390"
 CARD_LEFT = 80
 CARD_MIN_WIDTH = 436
-CARD_MAX_WIDTH = 640
+CARD_MAX_WIDTH = felt.AVATAR_WIDTH
 STANDARD_CARD_WIDTH = 920
 AVATAR_GAP = 8
-CAPTION_FONT_SIZE = 72
-CAPTION_LETTER_SPACING = 2
-CAPTION_HORIZONTAL_INSET = 42
+CAPTION_FONT_SIZE = felt.FONT_SIZE
+CAPTION_HORIZONTAL_INSET = felt.INSET
 CAPTION_VERTICAL_INSET = 30
-CAPTION_LINE_HEIGHT = 80
+CAPTION_LINE_HEIGHT = 100
 
 
 class TalkCraftSubtitleError(ValueError):
@@ -100,7 +101,7 @@ def _cue_position(cue: Mapping[str, Any]) -> dict[str, Any]:
     if (box["width"] <= CARD_MAX_WIDTH and box["x"] + box["width"] + AVATAR_GAP <= face["x"]
             and abs(box["y"] + box["height"] / 2 - center_y) <= 0.5):
         return {"placement": "beside_avatar", "width": box["width"], "center_y": center_y}
-    return {"placement": "reserved", "width": box["width"],
+    return {"placement": "reserved", "width": box["width"], "height": box["height"],
             "bottom": 1920 - (box["y"] + box["height"])}
 
 
@@ -167,14 +168,15 @@ def identity(render_input: Mapping[str, Any], plan: Mapping[str, Any]) -> dict[s
     except ImportError as exc:
         raise TalkCraftSubtitleError("project TalkCraft runtime is unavailable") from exc
     # This pins the style reference, not proof that its Subtitles component runs.
-    # The actual renderer is ADAPTER/Subtitles.tsx and imports the upstream theme.
+    # The adapter uses our printed layers and the approved TalkCraft clock.
     if contract_artifacts.sha256_file(UPSTREAM) != UPSTREAM_SHA256:
         raise TalkCraftSubtitleError("locked TalkCraft subtitle component changed")
     health = check_runtime(ROOT)
-    files = sorted(path for path in ADAPTER.iterdir() if path.suffix in {".tsx", ".ts", ".mjs"})
+    files = sorted(path for path in ADAPTER.iterdir() if path.suffix in {".tsx", ".ts", ".mjs", ".py"})
     if not files or not (ADAPTER / "render.mjs").is_file():
         raise TalkCraftSubtitleError("TalkCraft subtitle adapter is unavailable")
     hashes = {path.name: contract_artifacts.sha256_file(path) for path in files}
+    hashes["caption-font"] = contract_artifacts.sha256_file(felt.FONT_FILE)
     hashes["python-adapter"] = contract_artifacts.sha256_file(Path(__file__))
     theme = PACKAGE_ROOT / "vendor/talkcraft/template/motion-systems/theme.ts"
     hashes["upstream-theme"] = contract_artifacts.sha256_file(theme)
@@ -216,7 +218,7 @@ def validate_binding(payload: Mapping[str, Any]) -> None:
         if highlighted != cue["emphasis_words"]:
             raise TalkCraftSubtitleError("TalkCraft subtitle emphasis changed")
         position = _cue_position(cue)
-        for key in ("placement", "width", "center_y", "bottom"):
+        for key in ("placement", "width", "height", "center_y", "bottom"):
             if rendered.get(key) != position.get(key) or (key in rendered) != (key in position):
                 raise TalkCraftSubtitleError(f"TalkCraft subtitle {key} changed")
 
@@ -229,6 +231,7 @@ def render(data: Mapping[str, Any], descriptor: int) -> None:
         try:
             subprocess.run(["node", str(ADAPTER / "render.mjs"), "--input", str(source),
                             "--output", str(output)], cwd=PACKAGE_ROOT,
+                           env={**os.environ, "HD_SUBTITLE_PYTHON": sys.executable},
                            check=True, capture_output=True, text=True,
                            timeout=max(180, int(data["canvas"]["frames"]) * 2))
         except (OSError, subprocess.SubprocessError) as exc:
@@ -255,8 +258,8 @@ def verify_geometry(descriptor: int, plan: Mapping[str, Any], data: Mapping[str,
         samples.update((math.ceil(cue["start"] * 24) - 1, math.ceil(cue["start"] * 24),
                         math.ceil(cue["end"] * 24) - 1, math.ceil(cue["end"] * 24)))
         if cue["emphasis"] is not None:
-            peak = (cue["emphasis"]["start"] + 0.18) * 24
-            samples.update((math.floor(peak), math.ceil(peak)))
+            peak = math.ceil(cue["emphasis"]["start"] * 24 - 1e-8) + 3
+            samples.update((peak, peak + 5))
     parent_ids = {cue['cue_id'] for cue in data['cues'] if renderer_owns_cue(cue)}
     subtitles._verify_alpha_frames(descriptor, [
         (frame, next((cue for cue in plan["cues"]

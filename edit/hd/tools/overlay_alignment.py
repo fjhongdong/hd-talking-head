@@ -599,6 +599,16 @@ def validate_treatment(job, draft, treatment_path, *, phase='completed', target_
                                if item['dependency_id'] == 'useanimations'}
             route = brief['template_id']
             validate_overlay_capability(route, binding, registered=icon_routes)
+            if not segment['visible_text'] and brief.get('labels'):
+                from .motion_match_cache import selected_expression_bases, validate_fixed_content
+                basis = selected_expression_bases(treatment).get((sid, cid))
+                validate_fixed_content(brief, basis)
+                slots = {key: value for fields in (basis or {}).get('content', {}).values()
+                         for key, value in fields.items()}
+                labels = [slots.get(f'/labels/{i}/text') for i in range(len(brief['labels']))]
+                if not all(labels):
+                    raise ValueError(f'native label has no approved text slot: {sid}')
+                segment = {**segment, 'visible_text': labels}
             events = native.validate_alignment(brief, segment=segment, words=words,
                                                cuts=cuts, events=record.get('events'))
             report.append({'segment_id': sid, 'component_id': cid, 'route': route,

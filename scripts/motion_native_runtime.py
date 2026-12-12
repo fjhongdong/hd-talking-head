@@ -25,7 +25,7 @@ SOURCE_RENDERERS = {
 
 def renderer_version(dependency_id):
     if dependency_id == 'huashu-art-motion':
-        return 'huashu-art-motion-a97c45018d46e950d56d61981138e08f4e092909-playwright-1.64.0'
+        return 'huashu-art-motion-ca7faa69ef7fd4e811a097ed4363d04810767157-playwright-1.64.0'
     if dependency_id in SOURCE_RENDERERS:
         return f'{dependency_id}-{SOURCE_RENDERERS[dependency_id]}'
     return '-'.join(PACKAGES[dependency_id])

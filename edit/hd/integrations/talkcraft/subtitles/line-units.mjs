@@ -7,10 +7,31 @@ export const wordUnits = (text, protectedPhrases = []) => {
   for (const term of text.matchAll(/[A-Za-z0-9]+(?:[._:/-][A-Za-z0-9]+)+/gu)) {
     protectedRanges.push({start: term.index, end: term.index + term[0].length});
   }
+  // ICU can return “也有 / 人” and “就有 / 可能”. These are single
+  // reading units even when an existing ICU word contains their first half.
+  for (const phrase of text.matchAll(/是不是|有没有|能不能|会不会|可不可以|要不要|要是|有(?:人|可能)/gu)) {
+    protectedRanges.push({start: phrase.index, end: phrase.index + phrase[0].length});
+  }
   const connectors = new Set(['又', '再', '也', '都', '还', '就', '才', '和', '或', '但', '而', '却', '是', '要', '会', '能', '让', '把', '被', '在', '有', '不']);
   for (let index = 0; index < segments.length - 1; index++) {
     const first = segments[index];
     const second = segments[index + 1];
+    // Aspect and sentence-final particles belong to the preceding word,
+    // rather than the beginning of the next line or subtitle card.
+    if (first.isWordLike && /^\p{Script=Han}+$/u.test(first.segment)
+        && /^(?:了|着|呢|吗|吧|啊|呀|嘛|啦|呗|哦|哇)$/u.test(second.segment)) {
+      protectedRanges.push({start: first.index, end: second.index + second.segment.length});
+    }
+    if (first.isWordLike && /^\p{Script=Han}+$/u.test(first.segment)
+        && !connectors.has(first.segment)
+        && /^(?:上|下|出|入|进|回|起|开|走|掉|完|好|住|到)$/u.test(second.segment)) {
+      protectedRanges.push({start: first.index, end: second.index + second.segment.length});
+    }
+    if (/^(?:最|更|很|太|挺)$/u.test(first.segment)
+        && second.isWordLike && /^\p{Script=Han}{1,2}$/u.test(second.segment)
+        && !connectors.has(second.segment)) {
+      protectedRanges.push({start: first.index, end: second.index + second.segment.length});
+    }
     if (/^(?:总|还|仍|就|才|也|只|都|却)$/u.test(first.segment)
         && /^(?:有|会|能|要|是|可以|需要)$/u.test(second.segment)) {
       protectedRanges.push({start: first.index, end: second.index + second.segment.length});
@@ -22,7 +43,7 @@ export const wordUnits = (text, protectedPhrases = []) => {
       }
     }
   }
-  const quantities = /(?:第?[零〇一二两三四五六七八九十百千万亿几数]+|\d+(?:\.\d+)?|[这那每各某])[个件份项种次遍条张本位家台套步段页句笔名只块杯瓶幅篇场所座辆封首门类组批]/gu;
+  const quantities = /(?:第?[零〇一二两三四五六七八九十百千万亿几数]+|\d+(?:\.\d+)?|[这那哪每各某])[个件份项种次遍条张本位家台套步段页句笔名只块杯瓶幅篇场所座辆封首门类组批]/gu;
   const matches = [...text.matchAll(quantities)];
   for (let index = 0; index < segments.length - 1; index++) {
     const modifier = segments[index];
@@ -32,6 +53,12 @@ export const wordUnits = (text, protectedPhrases = []) => {
     if (!left?.isWordLike || !right.isWordLike || connectors.has(left.segment)
         || connectors.has(right.segment) || matches.some((match) =>
           match.index === left.index && match[0] === left.segment)) continue;
+    // A demonstrative starts a new noun phrase: “最熟的 / 那件麻烦事”.
+    // Keep the modifier intact without swallowing the complete object.
+    if (matches.some((match) => match.index === right.index)) {
+      protectedRanges.push({start: left.index, end: modifier.index + modifier.segment.length});
+      continue;
+    }
     // Include the possessor in “你脑子的音乐”, without consuming the previous
     // action, connector or another clause. Confirmed longer phrases are explicit.
     const possessor = segments[(modifier.segment === '的' ? index - 1 : index) - 1];

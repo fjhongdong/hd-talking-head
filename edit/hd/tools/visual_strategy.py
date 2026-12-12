@@ -1140,7 +1140,7 @@ def canvas_translation_offset(component: Mapping, *, family: str) -> tuple[int, 
             or type(translation['y']) is not int or not -1920 < translation['y'] < 1920
             or family != 'aroll_with_overlay' or component.get('kind') != 'code_generated'
             or component.get('layer_role') != 'annotation'
-            or component.get('render_window', {}).get('layout_slot') != 'annotation'
+            or component.get('render_window', {}).get('layout_slot') not in {'annotation', 'main_overlay'}
             or component.get('artifact_contract') != {'width': 1080, 'height': 1920, 'fps': 24, 'alpha': True}):
         raise _error('canvas translation needs integer offsets on a full-canvas A-roll alpha annotation')
     _sha256(translation['layer_sha256'], label='canvas translation layer_sha256')

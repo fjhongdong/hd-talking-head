@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import {createRequire} from 'node:module';
-import {readFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {lineUnits} from './line-units.mjs';
@@ -39,16 +41,17 @@ const validate = (input) => {
     const narrow = placement !== 'standard';
     const beside = placement === 'beside_avatar';
     if (!keys(cue, ['cue_id', 'emphasis', 'end', 'long_keyword', 'placement', 'start', 'text', 'words',
-      beside ? 'center_y' : 'bottom', ...(narrow ? ['width'] : []),
+      beside ? 'center_y' : 'bottom', ...(narrow ? ['width'] : []), ...(placement === 'reserved' ? ['height'] : []),
       ...('protected_phrases' in cue ? ['protected_phrases'] : []),
       ...('line_break' in cue ? ['line_break'] : []),
       ...('native_caption' in cue ? ['native_caption'] : [])])
       || typeof cue.cue_id !== 'string' || typeof cue.text !== 'string'
       || typeof cue.long_keyword !== 'boolean'
       || (cue.long_keyword && [...cue.text].filter((char) => !/\s/u.test(char)).length <= 14)
-      || (narrow && (!Number.isInteger(cue.width) || cue.width < 436 || cue.width > (beside ? 640 : 920)))
+      || (narrow && (!Number.isInteger(cue.width) || cue.width < 436 || cue.width > (beside ? 714 : 920)))
       || (beside ? !finite(cue.center_y) || cue.center_y <= 0 || cue.center_y >= input.canvas.height
         : !Number.isInteger(cue.bottom) || cue.bottom < 0 || cue.bottom >= input.canvas.height)
+      || (placement === 'reserved' && (!Number.isInteger(cue.height) || cue.height < 130 || cue.height + cue.bottom > 1920))
       || (placement === 'standard' && cue.bottom !== 350)
       || !finite(cue.start) || !finite(cue.end) || cue.start < 0 || cue.end <= cue.start
       || cue.end * input.canvas.fps > input.canvas.frames + 1e-9 || cue.start < previousEnd) fail('cue timing or layout is invalid');
@@ -85,15 +88,26 @@ const outputPath = arg('--output');
 if (!inputPath || !outputPath || process.argv.length !== 6 || process.argv[2] !== '--input' || process.argv[4] !== '--output') fail('usage: node render.mjs --input /abs/input.json --output /abs/subtitles.webm');
 if (!path.isAbsolute(inputPath) || !path.isAbsolute(outputPath)) fail('input and output must be absolute paths');
 const input = validate(JSON.parse(await readFile(inputPath, 'utf8')));
-const serveUrl = await bundle({entryPoint: path.join(here, 'entry.tsx'), rootDir: here, webpackOverride: (config) => ({...config, resolve: {...config.resolve, modules: [path.join(runtime, 'node_modules'), ...(config.resolve?.modules ?? [])]}}), onProgress: () => {}});
-const composition = await selectComposition({serveUrl, id: 'TalkCraftSubtitles', inputProps: input});
-await renderMedia({
-  composition, serveUrl, inputProps: input, outputLocation: outputPath,
-  codec: 'vp9', pixelFormat: 'yuva420p', imageFormat: 'png', muted: true, concurrency: 2,
-  ffmpegOverride: ({type, args}) => {
-    if (type !== 'stitcher') return args;
-    const crf = args.indexOf('-crf');
-    const base = crf < 0 ? args : [...args.slice(0, crf), ...args.slice(crf + 2)];
-    return [...base.slice(0, -1), '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-lossless', '1', base.at(-1)];
-  },
-});
+const publicDir = await mkdtemp(path.join(tmpdir(), 'hd-felt-'));
+try {
+  input.layers = JSON.parse(execFileSync(process.env.HD_SUBTITLE_PYTHON || 'python3.12',
+    ['-B', path.join(here, 'felt.py'), publicDir], {
+      input: JSON.stringify(input.cues), encoding: 'utf8',
+      env: {...process.env, PYTHONPATH: [path.resolve(here, '../../../../../runtime/talking-head-python312'),
+        process.env.PYTHONPATH].filter(Boolean).join(path.delimiter)},
+    }));
+  const serveUrl = await bundle({entryPoint: path.join(here, 'entry.tsx'), rootDir: here, publicDir, webpackOverride: (config) => ({...config, resolve: {...config.resolve, modules: [path.join(runtime, 'node_modules'), ...(config.resolve?.modules ?? [])]}}), onProgress: () => {}});
+  const composition = await selectComposition({serveUrl, id: 'TalkCraftSubtitles', inputProps: input});
+  await renderMedia({
+    composition, serveUrl, inputProps: input, outputLocation: outputPath,
+    codec: 'vp9', pixelFormat: 'yuva420p', imageFormat: 'png', muted: true, concurrency: 2,
+    ffmpegOverride: ({type, args}) => {
+      if (type !== 'stitcher') return args;
+      const crf = args.indexOf('-crf');
+      const base = crf < 0 ? args : [...args.slice(0, crf), ...args.slice(crf + 2)];
+      return [...base.slice(0, -1), '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-lossless', '1', base.at(-1)];
+    },
+  });
+} finally {
+  await rm(publicDir, {recursive: true, force: true});
+}

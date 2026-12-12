@@ -1384,11 +1384,37 @@ def _protected_word_boundaries(
 
 
 def _visible_glyph_count(words: list[dict[str, object]]) -> int:
-    return sum(
-        not character.isspace()
-        for word in words
-        for character in str(word["text"])
-    )
+    from .talkcraft_subtitles import caption_text
+
+    text = caption_text("".join(str(word["text"]) for word in words))
+    return sum(not character.isspace() for character in text)
+
+
+def _break_penalty(before: str, after: str) -> int:
+    """Rank legal phrase breaks: clause 0, ordinary 1, dangling/short 4."""
+    left, right = before.rstrip(), after.lstrip()
+    visible_left = re.sub(r"[\s，,、。；;：:！？!?\"'“”‘’（）()【】《》]", "", left)
+    visible_right = re.sub(r"[\s，,、。；;：:！？!?\"'“”‘’（）()【】《》]", "", right)
+    if min(len(visible_left), len(visible_right)) <= 2:
+        return 4
+    if re.search(r"[，,、。；;：:！？!?][\"'”’）)】》」』]*$", left):
+        return 0
+    if left.endswith("的") and re.match(r"[这那哪每各某零〇一二两三四五六七八九十百千万亿几数\d]", right):
+        return 1
+    if left.endswith(("了", "着", "过")) and re.match(
+        r"[这那哪每各某零〇一二两三四五六七八九十百千万亿几数\d]", right,
+    ):
+        return 4
+    if re.search(
+        r"(?:是不是|有没有|能不能|会不会|可不可以|要不要|有可能|不想|想要|愿意|可以|需要|应该|能够|必须|"
+        r"因为|所以|但是|虽然|如果|或者|以及|而且|为了|对于|关于|通过|"
+        r"(?:也|就|还|都|又|再|才|只|不)(?:是|有|能|会|要|让|用|在)|"
+        r"把|被|给|替|或|的|也|就|还|又|再|才|只|是|有|让|不)$", left,
+    ):
+        return 4
+    if re.match(r"[了着呢吗吧啊呀嘛啦呗哦哇的地得](?:\s|[，,、。；;：:！？!?]|$)", right):
+        return 4
+    return 1
 
 
 def _partition_subtitle_words(
@@ -1476,9 +1502,20 @@ def _partition_subtitle_words(
                glyph_prefix[right] - glyph_prefix[boundary]) >= (_CUE_TARGET_MIN + 1) // 2
         and has_sample(words[left:boundary]) and has_sample(words[boundary:right])
     }
+    clause_boundaries = {
+        boundary for left, boundary, right in zip(clause_stops, clause_stops[1:], clause_stops[2:])
+        if boundary not in protected_boundaries
+        and min(glyph_prefix[boundary] - glyph_prefix[left],
+                glyph_prefix[right] - glyph_prefix[boundary]) >= (_CUE_TARGET_MIN + 1) // 2
+        and round(1000 * (float(words[boundary]["start"])
+                          - float(words[boundary - 1]["end"]))) >= 200
+        and has_sample(words[left:boundary]) and has_sample(words[boundary:right])
+    }
     sentence_prefix = [0]
+    clause_prefix = [0]
     for index in range(1, word_count + 1):
         sentence_prefix.append(sentence_prefix[-1] + int(index in sentence_boundaries))
+        clause_prefix.append(clause_prefix[-1] + int(index in clause_boundaries))
     eligible_ends: list[list[tuple[int, int, bool]]] = [[] for _ in range(word_count)]
     extended_intervals = (long_keyword_intervals or set()) | long_clauses
     for left in range(word_count):
@@ -1496,10 +1533,10 @@ def _partition_subtitle_words(
                 ))
 
     nodes: list[tuple[int, int]] = [(0, 0)]
-    current: dict[int, tuple[tuple[int, int, int, int, int], int, int]] = {
-        0: ((0, 0, 0, 0, 0), 0, 0),
+    current: dict[int, tuple[tuple[int, int, int, int, int, int, int], int, int]] = {
+        0: ((0, 0, 0, 0, 0, 0, 0), 0, 0),
     }
-    solution_score: tuple[int, int, int, int, int] | None = None
+    solution_score: tuple[int, int, int, int, int, int, int] | None = None
     solution_node = 0
     solution_chunk_count = 0
 
@@ -1511,7 +1548,7 @@ def _partition_subtitle_words(
         return tuple(reversed(result))
 
     for chunk_count in range(1, word_count + 1):
-        next_candidates: dict[int, tuple[tuple[int, int, int, int, int], int, int]] = {}
+        next_candidates: dict[int, tuple[tuple[int, int, int, int, int, int, int], int, int]] = {}
         for left, (score, node_id, rank) in current.items():
             for right, glyph_count, sample_ok in eligible_ends[left]:
                 if right < word_count and right in protected_boundaries:
@@ -1519,14 +1556,19 @@ def _partition_subtitle_words(
                 if not sample_ok:
                     continue
                 sentence_crossings = score[0] + sentence_prefix[right - 1] - sentence_prefix[left]
-                out_of_range = score[1] + int(
+                clause_crossings = score[1] + clause_prefix[right - 1] - clause_prefix[left]
+                phrase_penalty = score[2] + (_break_penalty(
+                    "".join(str(word["text"]) for word in words[left:right]),
+                    "".join(str(word["text"]) for word in words[right:]),
+                ) if right < word_count else 0)
+                out_of_range = score[3] + int(
                     glyph_count < _CUE_TARGET_MIN or glyph_count > _CUE_TARGET_MAX
                 )
-                range_penalty = score[2] + max(0, _CUE_TARGET_MIN - glyph_count) + max(
+                range_penalty = score[4] + max(0, _CUE_TARGET_MIN - glyph_count) + max(
                     0, glyph_count - _CUE_TARGET_MAX
                 )
-                center_distance = score[3] + abs(glyph_count - _CUE_TARGET_CENTER)
-                boundary_shift = score[4]
+                center_distance = score[5] + abs(glyph_count - _CUE_TARGET_CENTER)
+                boundary_shift = score[6]
                 if right < word_count:
                     boundary_index = chunk_count - 1
                     if boundary_index < len(original_boundaries):
@@ -1539,6 +1581,8 @@ def _partition_subtitle_words(
                         )
                 next_score = (
                     sentence_crossings,
+                    clause_crossings,
+                    phrase_penalty,
                     out_of_range,
                     range_penalty,
                     center_distance,
@@ -1581,7 +1625,7 @@ def _partition_subtitle_words(
     # cues or treating timing gaps as a Chinese word-segmentation guarantee.
     for index in range(1, len(cuts) - 1):
         left, original, right = cuts[index - 1:index + 2]
-        if original in sentence_boundaries:
+        if original in sentence_boundaries or original in clause_boundaries:
             continue
         best = None
         for boundary in range(left + 1, right):
@@ -1604,6 +1648,10 @@ def _partition_subtitle_words(
                 continue
             candidate_score = (
                 int(boundary not in sentence_boundaries),
+                _break_penalty(
+                    "".join(str(word["text"]) for word in words[left:boundary]),
+                    "".join(str(word["text"]) for word in words[boundary:right]),
+                ),
                 -gap_ms,
                 sum(count < _CUE_TARGET_MIN for count in counts),
                 sum(max(0, _CUE_TARGET_MIN - count) for count in counts),

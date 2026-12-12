@@ -17,7 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
-from PIL import ImageFont
+from ..integrations.talkcraft.subtitles import felt
 
 from . import (
     content_analysis,
@@ -86,43 +86,20 @@ def _chinese_reading_units(text: str, protected: tuple[str, ...]) -> list[str]:
     return phrases
 
 
-@lru_cache(maxsize=1)
-def _caption_system_font():
-    """Match the first installed 600-weight face in the renderer's font stack."""
-    fonts = Path("/System/Library/Fonts")
-    pingfang = [
-        fonts / "PingFang.ttc",
-        *sorted(Path("/System/Library/AssetsV2").glob("com_apple_MobileAsset_Font*/*/AssetData/PingFang.ttc")),
-    ]
-    families = [
-        *((path, "PingFang SC", "Semibold") for path in pingfang),
-        (fonts / "Hiragino Sans GB.ttc", "Hiragino Sans GB", "W6"),
-    ]
-    for path, family, weight in families:
-        if not path.is_file():
-            continue
-        for index in range(32):
-            try:
-                font = ImageFont.truetype(str(path), talkcraft_subtitles.CAPTION_FONT_SIZE, index=index)
-            except OSError:
-                break
-            if font.getname() == (family, weight):
-                return font
-    return None
-
-
-@lru_cache(maxsize=32768)
-def _caption_width(text: str, font_path: Path) -> float:
-    size = talkcraft_subtitles.CAPTION_FONT_SIZE
-    font = _caption_system_font()
-    width = (font.getlength(text) if font is not None
-             else subtitles._font_text_width(str(font_path), size, text))
-    return width + talkcraft_subtitles.CAPTION_LETTER_SPACING * len(text)
+def _caption_width(text: str, keywords: tuple[str, ...], available: int = 916) -> float:
+    # One spoken emphasis per cue. Reserve its largest footprint before partitioning.
+    width = felt.text_width(text)
+    for keyword in keywords:
+        label = _keyword_substring(text, keyword)
+        if label:
+            left, _, right = text.partition(label)
+            width = max(width, felt.line_width(left, label, right, available))
+    return width
 
 
 def _caption_line_planner(
     selected: list[dict[str, object]], reading_units: list[str],
-    box: dict[str, int], font_path: Path,
+    box: dict[str, int], keywords: tuple[str, ...],
 ) -> Callable[..., int | None]:
     starts = [0]
     for word in selected:
@@ -138,12 +115,13 @@ def _caption_line_planner(
                // talkcraft_subtitles.CAPTION_LINE_HEIGHT)
 
     @lru_cache(maxsize=None)
-    def line_break(first: int, last: int, max_rows: int = 2) -> int | None:
+    def line_break(first: int, last: int, max_rows: int = 2,
+                   marks: tuple[str, ...] = keywords) -> int | None:
         left, right = starts[first], starts[last]
         text, offsets = talkcraft_subtitles.caption_text_and_offsets(source[left:right])
         if not rows:
             return None
-        if _caption_width(text, font_path) <= width:
+        if _caption_width(text, marks, width) <= width:
             return 0
         if min(rows, max_rows) < 2:
             return None
@@ -153,10 +131,10 @@ def _caption_line_planner(
             before, after = text[:split].rstrip(), text[split:].lstrip()
             if not before or not after:
                 continue
-            first_width, second_width = _caption_width(before, font_path), _caption_width(after, font_path)
+            first_width, second_width = _caption_width(before, marks, width), _caption_width(after, marks, width)
             if max(first_width, second_width) <= width:
-                pause = raw > left and source[raw - 1] in "，,、。；;：:！？!?"
-                choices.append((not pause, abs(first_width - second_width), raw - left))
+                penalty = subtitles._break_penalty(source[left:raw], source[raw:right])
+                choices.append((penalty, abs(first_width - second_width), raw - left))
         return min(choices)[-1] if choices else None
 
     return line_break
@@ -360,8 +338,11 @@ def _corrected_phrases(job) -> tuple[str, ...]:
                for run in edit_timeline._correction_audit_runs(
                    {key: value for key, value in summary.items() if key != "terminology_review"})
                for change in run["changes"])
-    return tuple(dict.fromkeys(phrase for phrase in phrases
-                 if 1 < subtitles._visible_glyph_count([{"text": phrase}]) <= subtitles._CUE_TARGET_MAX))
+    # One ASR correction can cover several phrases, including part of the next clause.
+    return tuple(dict.fromkeys(
+        unit for phrase in phrases for unit in _chinese_reading_units(phrase, ())
+        if 1 < subtitles._visible_glyph_count([{"text": unit}]) <= subtitles._CUE_TARGET_MAX
+    ))
 
 
 def subtitle_layout(shot_mode: str, composition: Mapping[str, Any], *,
@@ -385,7 +366,7 @@ def subtitle_layout(shot_mode: str, composition: Mapping[str, Any], *,
         left = talkcraft_subtitles.CARD_LEFT
         max_width = talkcraft_subtitles.CARD_MAX_WIDTH
         gap = talkcraft_subtitles.AVATAR_GAP
-        left_width = min(max_width, face["x"] - left - gap)
+        left_width = min(max_width, face["x"] - felt.AVATAR_LEFT - gap)
         centered_top = face["y"] + outer // 2 - 135
         placement = "reserved"
         if (minimum_width > left_width and minimum_width <= talkcraft_subtitles.STANDARD_CARD_WIDTH
@@ -396,18 +377,18 @@ def subtitle_layout(shot_mode: str, composition: Mapping[str, Any], *,
             # The native takeaway uses the lower-left area. Reserve its gap between rows.
             subtitle = {"x": left, "y": 970, "width": max_width, "height": 260}
         elif (left_width >= talkcraft_subtitles.CARD_MIN_WIDTH
-              and centered_top >= 0 and centered_top + 250 <= 1800):
-            subtitle = {"x": left, "y": centered_top, "width": left_width, "height": 270}
+              and centered_top >= 0 and centered_top + 270 <= 1800):
+            subtitle = {"x": felt.AVATAR_LEFT, "y": centered_top, "width": left_width, "height": 270}
             placement = "beside_avatar"
         else:
             overlaps = (left < face["x"] + outer and left + max_width > face["x"]
-                        and 1462 < face["y"] + outer and 1692 > face["y"])
+                        and 1430 < face["y"] + outer and 1700 > face["y"])
             if overlaps and left_width < talkcraft_subtitles.CARD_MIN_WIDTH:
                 below = face["y"] + outer + gap
-                subtitle = {"x": left, "y": below - 32, "width": max_width,
-                            "height": 1824 - below}
+                subtitle = {"x": left, "y": below, "width": max_width,
+                            "height": min(270, 1784 - below)}
             else:
-                width = left_width if overlaps else max_width
+                width = face["x"] - left - gap if overlaps else max_width
                 subtitle = {"x": left, "y": 1430, "width": width, "height": 270}
         zones = {
             "face": face,
@@ -441,6 +422,11 @@ def build_render_plan(
         "".join(str(word["text"]) for word in mapped)
     )
     emphasis_times: dict[str, float] = {}
+    # A term remains intact when repeated outside the shot that emphasizes it.
+    terms = set(protected_phrases)
+    for row in (storyboard_plan or {}).get("rows", []):
+        terms.update(row["keywords"])
+        terms.update(item["text"] for item in row.get("rear_keywords", ()))
     for segment in visual_plan["segments"]:
         mode = _shot_mode(segment)
         recipe = segment["shot_recipe"]
@@ -465,36 +451,32 @@ def build_render_plan(
         keywords = _emphasis_keywords(segment, keyword_index, storyboard_plan)
         selected_text = "".join(str(word["text"]) for word in selected)
         keywords = [keyword for keyword in keywords
-                    if _caption_width(talkcraft_subtitles.caption_text(keyword), font_path)
+                    if _caption_width(talkcraft_subtitles.caption_text(keyword), (keyword,))
                     <= talkcraft_subtitles.STANDARD_CARD_WIDTH - talkcraft_subtitles.CAPTION_HORIZONTAL_INSET]
-        reading_units = _chinese_reading_units(selected_text, (*keywords, *protected_phrases))
-        widths = [_caption_width(talkcraft_subtitles.caption_text(unit), font_path) for unit in reading_units]
+        recurring = sorted(term for term in terms if 1 < len(term) and term in selected_text)
+        reading_units = _chinese_reading_units(selected_text, (*keywords, *recurring))
+        marks = tuple(talkcraft_subtitles.caption_text(keyword) for keyword in keywords)
+        available = zones["subtitle"]["width"] - talkcraft_subtitles.CAPTION_HORIZONTAL_INSET
+        widths = [_caption_width(talkcraft_subtitles.caption_text(unit), marks, available)
+                  for unit in reading_units]
         minimum_width = math.ceil(max(widths, default=0)) + talkcraft_subtitles.CAPTION_HORIZONTAL_INSET
         if minimum_width > zones["subtitle"]["width"]:
             zones, placement = subtitle_layout(mode, recipe.get("composition", {}),
                                                base_template=base_template, minimum_width=minimum_width)
         cue_type = "emphasis"
-        box = subtitles._layout_box({"safe_zones": zones}, cue_type)
-        if placement == "beside_avatar":
-            # The plan reserves 20px on either side of the centered card box.
-            box = {**box, "y": box["y"] + 20}
-        elif placement == "reserved":
-            box = {**box, "y": int(box["y"]) + 32}
+        # Reserve the full vertical extent of both baselines and the rising patch.
+        box = dict(zones["subtitle"])
         if box["height"] < talkcraft_subtitles.CAPTION_VERTICAL_INSET + talkcraft_subtitles.CAPTION_LINE_HEIGHT:
             raise SubtitlesV2Error("subtitle safe area cannot fit one line")
         layout_cache: dict[tuple[object, ...], bool] = {}
-        # The fixed standard-card bottom leaves less height than the full
-        # reservation.  Partition against the space its real card can occupy.
-        partition_box = ({**box, "height": min(box["height"], 1570 - box["y"])}
-                         if placement == "standard" else box)
         phrases = tuple(unit for unit in reading_units if len(unit) > 1 and any(char.isalnum() for char in unit))
-        line_break = _caption_line_planner(selected, reading_units, partition_box, font_path)
+        line_break = _caption_line_planner(selected, reading_units, box, marks)
 
         def fits_interval(first: int, last: int, max_rows: int) -> bool:
             return line_break(first, last, max_rows) is not None
 
         chunks = subtitles._split_words_for_box(
-            selected, partition_box, font_path, cue_type, layout_cache, fit_interval=fits_interval
+            selected, box, font_path, cue_type, layout_cache, fit_interval=fits_interval
         )
         long_intervals: set[tuple[int, int]] = set()
         for keyword in keywords:
@@ -522,14 +504,14 @@ def build_render_plan(
         chunks = subtitles._partition_subtitle_words(
             selected,
             chunks,
-            box=partition_box,
+            box=box,
             font_path=font_path,
             cue_type=cue_type,
             segment_start=segment_start,
             segment_end=segment_end,
             duration=duration,
             protected_boundaries=subtitles._protected_word_boundaries(
-                selected, [*keywords, *protected_phrases, *phrases]
+                selected, [*keywords, *recurring, *phrases]
             ),
             layout_cache=layout_cache,
             long_keyword_intervals=long_intervals | long_word_intervals,
@@ -592,8 +574,9 @@ def build_render_plan(
                 emphasis_times[cue["id"]] = word_start
                 last_keyword_time[_compact_text(keyword)] = word_start
                 last_emphasis_time = word_start
-            else:
-                rendered = talkcraft_subtitles.cue_input(cue, chunk, **layout)
+            # The cooldown can remove an emphasis. Rebalance with the actual printed row.
+            layout["line_break"] = line_break(*interval, marks=tuple(cue["emphasis_words"])) or 0
+            rendered = talkcraft_subtitles.cue_input(cue, chunk, **layout)
             cue["text"] = rendered["text"]
             native_caption = (native_caption_sources or {}).get(str(segment["segment_id"]))
             if native_caption is not None:

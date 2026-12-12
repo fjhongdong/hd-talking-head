@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -226,17 +226,14 @@ def _stroke_regions(ink: np.ndarray, left: int, right: int) -> list[tuple[slice,
 
 def _fit_perspective_pair(
     originals: list[Image.Image], crown: int, free: np.ndarray,
-    person: np.ndarray, boards: np.ndarray, factor: int, *, felt: bool = False,
-    compact: bool = False,
+    person: np.ndarray, boards: np.ndarray, factor: int, *, compact: bool = False,
 ) -> tuple[Image.Image, int, int, float] | None:
     """Fit each character against its own side of the moving silhouette."""
     max_width = max(glyph.width for glyph in originals)
     max_height = max(glyph.height for glyph in originals)
     placements = []
     stroke_visibility = []
-    regular_sizes = ((.24, .302), (.225, .302), (.21, .302), (.196, .29), (.181, .277)) if felt else (
-        (.30, .27), (.25, .29), (.20, .315), (.165, .323)
-    )
+    regular_sizes = ((.30, .27), (.25, .29), (.20, .315), (.165, .323))
     centers = range(crown + 255, min(crown + 465, 1160), factor * 5)
     if compact:
         # Keep the ink next to the face where the silhouette is narrower than the shoulders.
@@ -247,16 +244,9 @@ def _fit_perspective_pair(
         widths = (.22, .21, .20) if left else (.194, .175, .16, .148)
         sizes = tuple((width, .21875) for width in widths) if compact else regular_sizes
         best = None
-        if felt and original.height * 2 < max_height:
-            # Keep a short glyph such as 一 at the same em scale as its neighbour;
-            # stretching its tight ink bounds to the full title height turns the stroke into a slab.
-            framed = Image.new("L", (original.width, max_height))
-            framed.paste(original, (0, (max_height - original.height) // 2))
-            original = framed
         for width_ratio, height_ratio in sizes:
-            relative_width = original.width / max_width
-            width_scale = 1 if felt and relative_width >= .55 else relative_width
-            height_scale = 1 if felt else original.height / max_height
+            width_scale = original.width / max_width
+            height_scale = original.height / max_height
             glyph_width = round(WIDTH * width_ratio * width_scale / factor) * factor
             glyph_height = round(HEIGHT * height_ratio * height_scale / factor) * factor
             glyph = _inward_perspective(
@@ -284,9 +274,6 @@ def _fit_perspective_pair(
                     score = (visible + .85 * inner_visible + .16 * width_ratio / .30
                              + .13 * min(1, overlap / .18) - 6 * collision
                              - .06 * abs(center_y - (crown + 335)) / 100 - .004 * (margin - 5))
-                    if felt:
-                        # Favor the tall face and its inner strokes when fitting around hair.
-                        score += 1.2 * inner_visible + 3.0 * height_ratio - .13 * min(1, overlap / .18)
                     score += .75 * weakest
                     if best is None or score > best[0]:
                         best = (score, glyph, x * factor, y * factor, weakest)
@@ -305,6 +292,44 @@ def _fit_perspective_pair(
     return ink, x, y, min(stroke_visibility)
 
 
+def _felt_tokens(text: str) -> list[str]:
+    tokens = list("".join(text.split()))
+    if len(tokens) == 3:
+        groups = re.findall(r"[A-Za-z]+|[^A-Za-z\s]", text)
+        if len(groups) == 2:
+            return groups
+    return tokens
+
+
+def _felt_title(key: Keyword, crown: int) -> tuple[Image.Image, int, int]:
+    """Center the ink in equal screen cells, leaving occlusion to the live matte."""
+    from . import keyword_felt
+
+    originals = [_phrase_ink(token) for token in _felt_tokens(key.text)]
+    count = len(originals)
+    cell = WIDTH / count
+    height = round(HEIGHT * (.295 if key.fit == "compact" else .33))
+    width = 2 * round(cell * .445)
+    max_height = max(glyph.height for glyph in originals)
+    padding = 8  # Loose fibers around the ink.
+    row = Image.new("L", (WIDTH, height + 2 * padding))
+    for index, original in enumerate(originals):
+        if original.height * 2 < max_height:
+            framed = Image.new("L", (original.width, max_height))
+            framed.paste(original, (0, (max_height - original.height) // 2))
+            original = framed
+        center = round((index + .5) * cell)
+        glyph = original.resize((width, height), Image.Resampling.LANCZOS)
+        if center != WIDTH // 2:
+            glyph = _inward_perspective(glyph, left=center < WIDTH // 2)
+        else:
+            glyph = glyph.resize((width, round(height * .78)), Image.Resampling.LANCZOS)
+        row.paste(glyph, (center - width // 2, padding + (height - glyph.height) // 4))
+    top = crown - (round(.43 * height) if count == 3 else round(.20 * height))
+    seed = sum((index + 1) * ord(char) for index, char in enumerate(key.text))
+    return keyword_felt.render(row, seed), 0, max(visual_strategy.PHONE_TOP_SAFE_Y, top - padding)
+
+
 def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
                   style: str = "plain") -> tuple[Image.Image, int, int] | None:
     """Fit the wide headline across the presenter at face and shoulder height."""
@@ -312,6 +337,10 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
     width, height = WIDTH // factor, HEIGHT // factor
     midpoint = (key.start + key.end - 1) // 2
     middle = mattes[midpoint]
+    core = middle.point(lambda value: 255 if value >= 160 else 0).getbbox()
+    crown = 300 if core is None else round(core[1] * HEIGHT / middle.height)
+    if style == "felt":
+        return _felt_title(key, crown)
     samples = {
         key.start + round(index * (key.end - key.start - 1) / 6) for index in range(7)
     }
@@ -320,8 +349,6 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
         for index in sorted(samples)
     ])
     person = (0.65 * np.median(silhouettes, axis=0) + 0.35 * silhouettes.max(axis=0)) / 255
-    core = middle.point(lambda value: 255 if value >= 160 else 0).getbbox()
-    crown = 300 if core is None else round(core[1] * HEIGHT / middle.height)
     front = Image.new("L", (width, height))
     draw = ImageDraw.Draw(front)
     for panel in panels:
@@ -331,37 +358,22 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
                             (panel.y + panel.height + 25) // factor), fill=255)
     boards = np.asarray(front, dtype=np.float32) / 255
     free = (1 - person) * (1 - boards)
-    felt = style == "felt"
     tokens = list("".join(key.text.split()))
-    if felt and len(tokens) == 3:
-        groups = re.findall(r"[A-Za-z]+|[^A-Za-z\s]", key.text)
-        if len(groups) == 2:
-            tokens = groups
     originals = [_phrase_ink(token) for token in tokens]
     two_chinese = len(tokens) == 2 and all("\u3400" <= char <= "\u9fff" for char in tokens)
-    if two_chinese or (felt and len(tokens) == 2):
+    if two_chinese:
         compact = key.fit == "compact"
-        pair = _fit_perspective_pair(originals, crown, free, person, boards, factor, felt=felt, compact=compact)
-        if pair is not None and two_chinese and not compact and pair[3] < _STROKE_VISIBILITY_TARGET:
-            narrower = _fit_perspective_pair(originals, crown, free, person, boards, factor,
-                                             felt=felt, compact=True)
+        pair = _fit_perspective_pair(originals, crown, free, person, boards, factor, compact=compact)
+        if pair is not None and not compact and pair[3] < _STROKE_VISIBILITY_TARGET:
+            narrower = _fit_perspective_pair(originals, crown, free, person, boards, factor, compact=True)
             if narrower is not None and narrower[3] >= pair[3] + _COMPACT_MIN_GAIN:
                 pair = narrower
         placement = pair[:3] if pair is not None else None
     else:
-        placement = _fit_group(originals, crown, free, person, boards, factor, felt=felt)
+        placement = _fit_group(originals, crown, free, person, boards, factor)
     if placement is None:
         return None
     shaped, x, y = placement
-    if felt:
-        from . import keyword_felt
-
-        # Reserve transparent padding for loose wool fibers before applying the person matte.
-        padding = 8
-        padded = Image.new("L", (shaped.width + 2 * padding, shaped.height + 2 * padding))
-        padded.paste(shaped, (padding, padding))
-        seed = sum((index + 1) * ord(char) for index, char in enumerate(key.text))
-        return keyword_felt.render(padded, seed), x - padding, y - padding
     title = Image.new("RGBA", shaped.size, (255, 255, 255, 255))
     title.putalpha(shaped)
     return title, x, y
@@ -369,50 +381,47 @@ def _behind_title(key: Keyword, mattes: dict[int, Image.Image], panels, *,
 
 def _fit_group(
     originals: list[Image.Image], crown: int, free: np.ndarray,
-    person: np.ndarray, boards: np.ndarray, factor: int, *, felt: bool = False,
+    person: np.ndarray, boards: np.ndarray, factor: int,
 ) -> tuple[Image.Image, int, int] | None:
     width = free.shape[1]
-    letter_height = round(HEIGHT * (.30 if felt else .255))
+    letter_height = round(HEIGHT * .255)
     scale_y = letter_height / max(glyph.height for glyph in originals)
-    condensations = (.50, .38, .30, .23) if felt else (.60 if len(originals) == 2 else .50,)
+    condensed = .60 if len(originals) == 2 else .50
     best = None
-    for condensed in condensations:
-        for title_width in (WIDTH - 40, WIDTH - 84):
-            scale_x = min(scale_y * condensed, (title_width - 150) / sum(glyph.width for glyph in originals))
-            glyphs = [glyph.resize((round(glyph.width * scale_x), round(glyph.height * scale_y)),
-                                   Image.Resampling.LANCZOS) for glyph in originals]
-            for split in range(1, len(glyphs)):
-                shaped, columns = _spaced_ink(glyphs, split, title_width)
-                ink_width, ink_height = (math.ceil(dimension / factor) for dimension in shaped.size)
-                ink = np.asarray(shaped.resize((ink_width, ink_height), Image.Resampling.BILINEAR), dtype=np.float32)
-                ink_total = ink.sum()
-                ranges = [(round(left * ink_width / shaped.width), round(right * ink_width / shaped.width))
-                          for left, right in columns]
-                regions = [region for left, right in ranges for region in _stroke_regions(ink, left, right)]
-                last_y = min(1320 - shaped.height, crown + 465) // factor
-                top_margin = crown - 32 if felt else crown + 65
-                first_y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, top_margin) / factor)
-                positions = range(first_y, last_y + 1, 5)
-                for y in positions:
-                    center_y = y * factor + shaped.height / 2
-                    for x in range(16 // factor, width - ink_width - 16 // factor + 1, 3):
-                        area = np.s_[y:y + ink_height, x:x + ink_width]
-                        shown = ink * free[area]
-                        visible = shown.sum() / ink_total
-                        overlap = (ink * person[area]).sum() / ink_total
-                        collision = (ink * boards[area]).sum() / ink_total
-                        letter_readability = min(
-                            (shown[rows, cols].sum() / mass for rows, cols, mass in regions), default=visible
-                        )
-                        center_x = x * factor + shaped.width / 2
-                        pose_shift = abs(center_y - (crown + 385)) / 540 + abs(center_x - WIDTH / 2) / WIDTH
-                        depth = min(1, overlap / .24)
-                        score = (1.8 * visible + 2.0 * letter_readability + 0.55 * depth
-                                 + 2.4 * shaped.width / WIDTH - 8 * collision - pose_shift)
-                        if felt:
-                            score += 2.0 * letter_readability - .55 * depth + .35 * condensed
-                        if best is None or score > best[0]:
-                            best = (score, shaped, x * factor, y * factor)
+    for title_width in (WIDTH - 40, WIDTH - 84):
+        scale_x = min(scale_y * condensed, (title_width - 150) / sum(glyph.width for glyph in originals))
+        glyphs = [glyph.resize((round(glyph.width * scale_x), round(glyph.height * scale_y)),
+                               Image.Resampling.LANCZOS) for glyph in originals]
+        for split in range(1, len(glyphs)):
+            shaped, columns = _spaced_ink(glyphs, split, title_width)
+            ink_width, ink_height = (math.ceil(dimension / factor) for dimension in shaped.size)
+            ink = np.asarray(shaped.resize((ink_width, ink_height), Image.Resampling.BILINEAR), dtype=np.float32)
+            ink_total = ink.sum()
+            ranges = [(round(left * ink_width / shaped.width), round(right * ink_width / shaped.width))
+                      for left, right in columns]
+            regions = [region for left, right in ranges for region in _stroke_regions(ink, left, right)]
+            last_y = min(1320 - shaped.height, crown + 465) // factor
+            top_margin = crown + 65
+            first_y = math.ceil(max(visual_strategy.PHONE_TOP_SAFE_Y, top_margin) / factor)
+            positions = range(first_y, last_y + 1, 5)
+            for y in positions:
+                center_y = y * factor + shaped.height / 2
+                for x in range(16 // factor, width - ink_width - 16 // factor + 1, 3):
+                    area = np.s_[y:y + ink_height, x:x + ink_width]
+                    shown = ink * free[area]
+                    visible = shown.sum() / ink_total
+                    overlap = (ink * person[area]).sum() / ink_total
+                    collision = (ink * boards[area]).sum() / ink_total
+                    letter_readability = min(
+                        (shown[rows, cols].sum() / mass for rows, cols, mass in regions), default=visible
+                    )
+                    center_x = x * factor + shaped.width / 2
+                    pose_shift = abs(center_y - (crown + 385)) / 540 + abs(center_x - WIDTH / 2) / WIDTH
+                    depth = min(1, overlap / .24)
+                    score = (1.8 * visible + 2.0 * letter_readability + 0.55 * depth
+                             + 2.4 * shaped.width / WIDTH - 8 * collision - pose_shift)
+                    if best is None or score > best[0]:
+                        best = (score, shaped, x * factor, y * factor)
     return best[1:] if best is not None else None
 
 
@@ -493,6 +502,17 @@ def render_segments(arroll: Path, visual_plan: dict, subtitle_plan: dict,
             letters = temp / "lettering.mov"
             keys = windows[segment_id]
             placements, panels = segment_render._automatic_overlay_layouts(recipe, components, paths)
+            if (style == "felt" and len(panels) == 1 and not panels[0].anchored
+                    and panels[0].x <= WIDTH // 2 < panels[0].x + panels[0].width
+                    and any(len(_felt_tokens(key.text)) == 3 and key.start < panels[0].end and key.end > panels[0].start
+                            for key in keys)):
+                # 三等分时，中格夹在头发和上方贴片之间。让贴片与背板一起移到字幕上方。
+                panel = panels[0]
+                new_top = round(HEIGHT * .59)
+                shift = new_top - panel.y
+                if shift > 0 and new_top + panel.height <= round(HEIGHT * .73):
+                    placements = {cid: replace(p, y=p.y + shift) for cid, p in placements.items()}
+                    panels = (replace(panel, y=new_top),)
             _render_lettering(letters, keys, _person_mattes(arroll, start, keys, temp), frames, panels, style=style)
             graph = segment_render.build_filter_graph(recipe, components, frames=frames,
                 overlay_layouts=placements, overlay_panels=panels, behind_person_text=True)

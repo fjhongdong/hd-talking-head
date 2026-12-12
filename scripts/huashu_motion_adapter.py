@@ -23,7 +23,7 @@ SKILL = PACKAGE_ROOT if __file__ != "<stdin>" else None
 ENTRY = "scripts/huashu_motion_adapter.py"
 VERSION = "1.2.0"
 DEPENDENCY_ID = "huashu-art-motion"
-UPSTREAM_COMMIT = "a97c45018d46e950d56d61981138e08f4e092909"
+UPSTREAM_COMMIT = "ca7faa69ef7fd4e811a097ed4363d04810767157"
 DEFAULT_REGISTRY = "references/verified-template-registry.json"
 PACKAGES = {"playwright": "1.61.0", "numpy": "2.5.3", "Pillow": "12.3.0",
             "fonttools": "4.66.1", "brotli": "1.2.0"}

@@ -1,82 +1,39 @@
 import React from 'react';
-import {AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
-import type {SubtitleCue, SubtitleEmphasis} from './types';
-import {C, FONT} from '../../../../../vendor/talkcraft/template/motion-systems/theme';
-import {lineUnits} from './line-units.mjs';
+import {AbsoluteFill, Img, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import type {SubtitleInput} from './types';
 
-const TEXT = C.text;
-const GOLD = C.gold;
-const BORDER = C.line;
-const CARD = 'rgba(7, 11, 20, 0.72)';
-
-export const SUBTITLE_TEXT_STYLE = {
-  fontFamily: FONT.cn,
-  fontSize: 72,
-  fontWeight: 600,
-  letterSpacing: 2,
-  lineHeight: 1.10,
+// The cloth tips as it lands. The letters share its center, never its rotation.
+const pose = (elapsed: number) => {
+  const t = Math.max(0, elapsed);
+  if (t <= 3) {
+    const q = t / 3;
+    return {scale: .90 + .21 * (1 - (1 - q) ** 2), dy: Math.round(3 - 10 * q), angle: 2 - 5 * q};
+  }
+  const rest = Math.max(0, 1 - (t - 3) / 5);
+  return {scale: 1 + .11 * rest ** 2, dy: Math.round(-7 * rest), angle: -3 * rest};
 };
-export const SUBTITLE_CARD_METRICS = {paddingX: 20, paddingY: 14, borderWidth: 1};
-export const SUBTITLE_STANDARD_WIDTH = 920;
 
-const utf16Slice = (text: string, start: number, end: number) => text.slice(start, end);
-
-const emphasisRange = (cue: SubtitleCue): SubtitleEmphasis | null => cue.emphasis;
-
-export const Subtitles: React.FC<{cues: SubtitleCue[]}> = ({cues}) => {
+export const Subtitles: React.FC<SubtitleInput> = ({cues, layers}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const t = frame / fps;
-  const cue = cues.find((item) => t >= item.start && t < item.end);
-  if (!cue || cue.native_caption) return null;
-
-  const emphasis = emphasisRange(cue);
-  const narrow = cue.placement !== 'standard';
-  const cardWidth = cue.placement === 'standard' ? undefined : cue.width;
-  const position: React.CSSProperties = cue.placement === 'beside_avatar'
-    ? {position: 'absolute', left: 80, top: cue.center_y, transform: 'translateY(-50%)'}
-    : {marginBottom: cue.bottom, marginLeft: narrow ? 80 : 0};
-  const units: {start: number; end: number}[] = lineUnits(cue.text, emphasis, cue.protected_phrases);
-  const popped = Boolean(emphasis && t >= emphasis.start);
-  const since = emphasis ? Math.max(0, t - emphasis.start) : 0;
-  const lift = popped
-    ? since < 0.18
-      ? interpolate(since, [0, 0.18], [0, -4], {easing: Easing.out(Easing.quad)})
-      : since < 0.4
-        ? interpolate(since, [0.18, 0.4], [-4, 0], {easing: Easing.inOut(Easing.quad), extrapolateRight: 'clamp'})
-        : 0
-    : 0;
-
+  const index = cues.findIndex(c => c.start <= frame / fps && frame / fps < c.end);
+  if (index < 0 || cues[index].native_caption) return null;
+  const cue = cues[index];
+  const {top, base, tag} = layers[index]!;
+  const {scale, dy, angle} = pose(frame - Math.ceil((cue.emphasis?.start ?? 0) * fps - 1e-8));
   return (
-    <AbsoluteFill style={{justifyContent: 'flex-end', alignItems: narrow ? 'flex-start' : 'center', pointerEvents: 'none'}}>
-      <div style={{
-        ...position,
-        boxSizing: 'border-box',
-        width: cardWidth,
-        padding: `${SUBTITLE_CARD_METRICS.paddingY}px ${SUBTITLE_CARD_METRICS.paddingX}px`,
-        borderRadius: 14,
-        background: CARD,
-        border: `${SUBTITLE_CARD_METRICS.borderWidth}px solid ${BORDER}`,
-        ...SUBTITLE_TEXT_STYLE,
-        maxWidth: narrow ? cardWidth : SUBTITLE_STANDARD_WIDTH,
-        textAlign: 'center',
-        textWrap: cue.line_break === undefined ? 'balance' : undefined,
-        color: TEXT,
+    <AbsoluteFill style={{top, height: 416, pointerEvents: 'none'}} aria-label={cue.text}>
+      <Img src={staticFile(base)} style={{width: 1080, height: 416}} />
+      {tag && <div style={{
+        position: 'absolute', left: tag.x - tag.width / 2, top: tag.y - tag.height / 2 + dy,
+        width: tag.width, height: tag.height, transform: `scale(${scale})`,
       }}>
-        {units.map((unit) => {
-          const marked = emphasis && unit.start <= emphasis.text_start && unit.end >= emphasis.text_end;
-          return <React.Fragment key={unit.start}>
-            <span style={{whiteSpace: 'nowrap'}}>
-              {marked && emphasis ? <>
-                {utf16Slice(cue.text, unit.start, emphasis.text_start)}
-                <span style={{display: 'inline-block', color: popped ? GOLD : TEXT, fontWeight: 600, transform: lift ? `translateY(${lift}px)` : undefined, textShadow: popped ? '0 0 12px rgba(255, 201, 77, 0.38)' : undefined}}>{utf16Slice(cue.text, emphasis.text_start, emphasis.text_end)}</span>
-                {utf16Slice(cue.text, emphasis.text_end, unit.end)}
-              </> : utf16Slice(cue.text, unit.start, unit.end)}
-            </span>
-            {unit.end === cue.line_break ? <br /> : unit.end < cue.text.length ? <wbr /> : null}
-          </React.Fragment>;
-        })}
-      </div>
+        <Img src={staticFile(tag.patch)} style={{
+          position: 'absolute', inset: 0, transform: `rotate(${angle}deg)`,
+          filter: 'drop-shadow(4px 10px 13px rgba(42,24,21,.56))',
+        }} />
+        <Img src={staticFile(tag.letters)} style={{position: 'absolute', inset: 0}} />
+      </div>}
     </AbsoluteFill>
   );
 };

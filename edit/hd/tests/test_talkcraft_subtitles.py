@@ -3,7 +3,6 @@ from __future__ import annotations
 import unittest
 import copy
 import json
-import os
 import subprocess
 import tempfile
 from unittest.mock import patch
@@ -27,8 +26,8 @@ class TalkCraftSubtitleAdapterTests(unittest.TestCase):
           let frame = 23;
           const load = (name) => {{
             if(name==='react') return React;
-            if(name==='remotion') return {{AbsoluteFill:'absolute',useCurrentFrame:()=>frame,useVideoConfig:()=>({{fps:24}}),
-              Easing:{{out:()=>null,inOut:()=>null}},interpolate:()=>0}};
+            if(name==='remotion') return {{AbsoluteFill:'absolute',Img:'img',staticFile:p=>p,
+              useCurrentFrame:()=>frame,useVideoConfig:()=>({{fps:24}})}};
             if(name.includes('theme')) return {{C:{{text:'#fff',gold:'#ff0',line:'#888'}},FONT:{{cn:'sans-serif'}}}};
             if(name.includes('line-units')) return {{lineUnits:()=>[]}};
             throw new Error(name);
@@ -39,65 +38,40 @@ class TalkCraftSubtitleAdapterTests(unittest.TestCase):
             placement:'standard',bottom:350,long_keyword:false}};
           const native={{dependency_id:'sweety-handdraw-video',template_id:'sweety-handdraw-video/style-paper',
             segment_id:'seg-1',component_id:'c',result_record:{{path:'native-inputs/result.json',sha256:'a'.repeat(64),bytes:10}}}};
-          const parent=mod.exports.Subtitles({{cues:[cue]}});
-          frame=24;
-          const spoken=mod.exports.Subtitles({{cues:[cue]}});
-          const owned=mod.exports.Subtitles({{cues:[{{...cue,native_caption:native}}]}});
-          const keyword=(node)=>{{
-            if(Array.isArray(node)) return node.map(keyword).find(Boolean);
-            if(!node || typeof node!=='object') return null;
-            if(node.tag==='span' && node.children[0]==='完整') return node.props.style.color;
-            return keyword(node.children);
-          }};
+          const layers=[{{top:1310,base:'line',tag:{{x:540,y:208,width:284,height:170,
+            patch:'cloth',letters:'ink'}}}}];
+          const draw=()=>mod.exports.Subtitles({{cues:[cue],layers}});
+          const parent=draw();
+          frame=27;
+          const peak=draw();
+          frame=32;
+          const settled=draw();
+          const owned=mod.exports.Subtitles({{cues:[{{...cue,native_caption:native}}],layers:[null]}});
+          const patch=peak.children[1];
           console.log(JSON.stringify({{parentDrawn:!!parent,nativeClear:owned===null,
-            width:parent.children[0].props.style.maxWidth,before:keyword(parent),onset:keyword(spoken)}}));
+            before:parent.children[1].props.style.transform,peak:patch.props.style.transform,
+            rest:settled.children[1].props.style.transform,rotation:patch.children[0].props.style.transform,
+            lettersRotate:!!patch.children[1].props.style.transform}}));
         """
         observed = json.loads(subprocess.check_output(['node', '-e', script], text=True, timeout=30))
-        self.assertEqual(observed, {'parentDrawn': True, 'nativeClear': True, 'width': 920,
-                                    'before': '#fff', 'onset': '#ff0'})
+        self.assertEqual(observed, {'parentDrawn': True, 'nativeClear': True,
+                                    'before': 'scale(0.9)', 'peak': 'scale(1.11)', 'rest': 'scale(1)',
+                                    'rotation': 'rotate(-3deg)', 'lettersRotate': False})
 
-    @unittest.skipUnless(os.environ.get("HD_SUBTITLE_METADATA_TEST") == "1", "explicit metadata browser check")
     def test_metadata_checks_real_unbroken_word_width_before_rendering(self) -> None:
+        from pathlib import Path
+        from edit.hd.integrations.talkcraft.subtitles import felt
         with tempfile.TemporaryDirectory() as directory:
-            script = f"""
-              import {{createRequire}} from 'node:module';
-              const require = createRequire({json.dumps(str(talkcraft_subtitles.ROOT / 'runtime/package.json'))});
-              const {{bundle}} = require('@remotion/bundler');
-              const {{selectComposition}} = require('@remotion/renderer');
-              const serveUrl = await bundle({{
-                entryPoint: {json.dumps(str(talkcraft_subtitles.ADAPTER / 'entry.tsx'))},
-                rootDir: {json.dumps(str(talkcraft_subtitles.ADAPTER))},
-                outDir: {json.dumps(directory)}, onProgress: () => {{}},
-                webpackOverride: (config) => ({{...config, resolve: {{...config.resolve,
-                  modules: [{json.dumps(str(talkcraft_subtitles.ROOT / 'runtime/node_modules'))}, ...(config.resolve?.modules ?? [])]}}}}),
-              }});
-              const results = [];
-              for (const text of ['项目材料', 'iiiiiiiiiiii', '中华人民共和国国家安全法', 'WWWWWWWWWWWW']) {{
-                const inputProps = {{schema_version: 3,
-                  canvas: {{width:1080,height:1920,fps:24,frames:48}}, cues: [{{
-                    cue_id:'cue-capacity',start:0.1,end:1.9,text,
-                    words:[{{start:0.1,end:1.9,text_start:0,text_end:text.length}}],
-                    emphasis:{{text_start:0,text_end:text.length,start:0.1,end:1.9}},
-                    placement:'beside_avatar',center_y:1536,width:584,long_keyword:false,
-                  }}]}};
-                try {{
-                  const composition = await selectComposition({{serveUrl,id:'TalkCraftSubtitles',inputProps}});
-                  results.push({{accepted:true,frames:composition.durationInFrames}});
-                }} catch (error) {{
-                  results.push({{accepted:false,error:String(error)}});
-                }}
-              }}
-              console.log(JSON.stringify(results));
-            """
-            result = json.loads(subprocess.check_output(
-                ["node", "--input-type=module", "-e", script], text=True,
-                cwd=talkcraft_subtitles.ROOT / "runtime", timeout=120))
-        self.assertEqual([item["accepted"] for item in result], [True, True, False, False])
-        self.assertEqual([item["frames"] for item in result[:2]], [48, 48])
-        for item in result[2:]:
-            self.assertIn("cue-capacity", item["error"])
-            self.assertIn("complete word", item["error"])
-            self.assertIn("does not fit", item["error"])
+            for text in ('项目材料', 'iiiiiiiiiiii', '中华人民共和国国家安全法', 'WWWWWWWWWWWW'):
+                cue = dict(cue_id='cue-capacity', text=text, placement='beside_avatar',
+                           center_y=1536, width=584, emphasis={'text_start': 0, 'text_end': len(text)})
+                with self.subTest(text=text):
+                    if text in ('项目材料', 'iiiiiiiiiiii'):
+                        layers = felt.paint_layers(cue, 0, Path(directory))
+                        self.assertLessEqual(layers["tag"]["width"] * 1.11, 584)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'cue-capacity: complete word does not fit'):
+                            felt.paint_layers(cue, 0, Path(directory))
 
     def test_narrow_lines_keep_words_keywords_and_punctuation_together(self) -> None:
         module = (talkcraft_subtitles.ADAPTER / "line-units.mjs").as_uri()
@@ -155,7 +129,7 @@ class TalkCraftSubtitleAdapterTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual("".join(units), text)
                 self.assertTrue(any(phrase in unit for unit in units), units)
-                self.assertIn(phrase, subtitles_v2._chinese_word_phrases(text))
+                self.assertIn(phrase, [unit.strip("，。") for unit in subtitles_v2._chinese_reading_units(text, ())])
 
     def test_quantity_protection_stops_at_punctuation_and_preserves_utf16(self) -> None:
         module = (talkcraft_subtitles.ADAPTER / "line-units.mjs").as_uri()
@@ -191,7 +165,7 @@ class TalkCraftSubtitleAdapterTests(unittest.TestCase):
                 self.assertEqual("".join(units), text)
                 self.assertIn(quantity, units)
                 self.assertFalse(any(forbidden in unit for unit in units), units)
-                cue_phrases = subtitles_v2._chinese_word_phrases(text)
+                cue_phrases = [unit.strip("，。") for unit in subtitles_v2._chinese_reading_units(text, ())]
                 self.assertIn(quantity, cue_phrases)
                 self.assertFalse(any(forbidden in phrase for phrase in cue_phrases), cue_phrases)
 
@@ -212,7 +186,7 @@ class TalkCraftSubtitleAdapterTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual("".join(units), text)
                 self.assertIn(repetition, units)
-                self.assertIn(repetition, subtitles_v2._chinese_word_phrases(text))
+                self.assertIn(repetition, [unit.strip("，。") for unit in subtitles_v2._chinese_reading_units(text, ())])
 
     def test_renderer_binding_rejects_missing_or_tampered_renderer(self) -> None:
         plan = {"canvas": {"width": 1080, "height": 1920, "fps": 24, "frames": 24}, "cues": []}
